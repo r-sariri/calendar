@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ماه&#x200C;نگار</string>
+    <string name="app_name_en">Mahnegar</string>
+    <string name="prayer_channel_name">اوقات شرعی و رویدادها</string>
+    <string name="prayer_channel_desc">اعلان اوقات شرعی و یادآوری رویدادهای شخصی ماه&#x200C;نگار</string>
+    <string name="status_widget_channel_name">ویجت اعلان ماه&#x200C;نگار</string>
+    <string name="status_widget_channel_desc">نمایش مداوم تاریخ و اوقات شرعی روز در نوار اعلان</string>
+    <string name="widget_description">نمایش تاریخ شمسی، قمری، میلادی و اوقات شرعی در صفحه اصلی</string>
+    <string name="shortcut_today_short">امروز</string>
+    <string name="shortcut_today_long">نمایش امروز در ماه&#x200C;نگار</string>
+    <string name="shortcut_add_event_short">افزودن رویداد</string>
+    <string name="shortcut_add_event_long">ثبت رویداد یا تولد جدید</string>
+    <string name="shortcut_add_note_short">افزودن یادداشت</string>
+    <string name="shortcut_add_note_long">نوشتن یادداشت روزانه</string>
+</resources>

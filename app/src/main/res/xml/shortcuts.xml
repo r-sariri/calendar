@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_today"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="com.example.mahnegar.ACTION_TODAY"
+            android:targetPackage="com.aistudio.banoocalendar.rlvkpw"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_add_event"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_add_event_short"
+        android:shortcutLongLabel="@string/shortcut_add_event_long">
+        <intent
+            android:action="com.example.mahnegar.ACTION_ADD_EVENT"
+            android:targetPackage="com.aistudio.banoocalendar.rlvkpw"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_add_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_add_note_short"
+        android:shortcutLongLabel="@string/shortcut_add_note_long">
+        <intent
+            android:action="com.example.mahnegar.ACTION_ADD_NOTE"
+            android:targetPackage="com.aistudio.banoocalendar.rlvkpw"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

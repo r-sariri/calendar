@@ -1,0 +1,130 @@
+[
+  {"calendar": "jalali", "month": 1, "day": 1, "title_fa": "جشن نوروز و آغاز سال نو", "title_en": "Nowruz (Persian New Year)", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 2, "title_fa": "عید نوروز", "title_en": "Nowruz Holiday (Day 2)", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 3, "title_fa": "عید نوروز", "title_en": "Nowruz Holiday (Day 3)", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 4, "title_fa": "عید نوروز", "title_en": "Nowruz Holiday (Day 4)", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 6, "title_fa": "روز امید و شادباش‌نویسی / زادروز اشوزرتشت", "title_en": "Day of Hope / Zoroaster's Birthday", "isHoliday": false},
+  {"calendar": "jalali", "month": 1, "day": 10, "title_fa": "جشن آبانگاه / فروردینگان", "title_en": "Farvardegan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 1, "day": 12, "title_fa": "روز جمهوری اسلامی ایران", "title_en": "Islamic Republic Day", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 13, "title_fa": "روز طبیعت (سیزده‌بدر)", "title_en": "Nature Day (Sizdah Bedar)", "isHoliday": true},
+  {"calendar": "jalali", "month": 1, "day": 19, "title_fa": "فروردینگان", "title_en": "Farvardin Name-Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 2, "day": 1, "title_fa": "روز بزرگداشت سعدی", "title_en": "Saadi Shirazi Commemoration Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 2, "title_fa": "جشن گیاه‌آوری / روز زمین پاک", "title_en": "Earth Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 3, "title_fa": "روز بزرگداشت شیخ بهایی / روز معمار", "title_en": "Sheikh Bahaei / Architects' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 10, "title_fa": "روز ملی خلیج فارس", "title_en": "National Persian Gulf Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 12, "title_fa": "روز معلم", "title_en": "Teachers' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 15, "title_fa": "جشن میانه بهار (اردیبهشتگان)", "title_en": "Ordibeheshtegan (Mid-Spring)", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 25, "title_fa": "روز پاسداشت زبان فارسی و بزرگداشت فردوسی", "title_en": "Ferdowsi & Persian Language Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 2, "day": 28, "title_fa": "روز بزرگداشت حکیم عمر خیام", "title_en": "Omar Khayyam Commemoration Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 3, "day": 1, "title_fa": "روز بهره‌وری و بزرگداشت ملاصدرا", "title_en": "Mulla Sadra Commemoration Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 3, "day": 6, "title_fa": "جشن خردادگان", "title_en": "Khordadgan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 3, "day": 14, "title_fa": "رحلت حضرت امام خمینی (ره)", "title_en": "Demise of Imam Khomeini", "isHoliday": true},
+  {"calendar": "jalali", "month": 3, "day": 15, "title_fa": "قیام خونین ۱۵ خرداد", "title_en": "15 Khordad Uprising", "isHoliday": true},
+  {"calendar": "jalali", "month": 3, "day": 25, "title_fa": "روز ملی گل و گیاه", "title_en": "National Flower & Plant Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 4, "day": 1, "title_fa": "جشن آب‌پاشونک / آغاز تابستان", "title_en": "First Day of Summer", "isHoliday": false},
+  {"calendar": "jalali", "month": 4, "day": 7, "title_fa": "شهادت دکتر بهشتی / روز قوه قضاییه", "title_en": "Judiciary Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 4, "day": 10, "title_fa": "جشن تیرگان و روز بزرگداشت صائب تبریزی", "title_en": "Tirgan Festival & Saeb Tabrizi Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 4, "day": 14, "title_fa": "روز قلم", "title_en": "Pen Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 4, "day": 25, "title_fa": "روز بهزیستی و تأمین اجتماعی", "title_en": "Social Welfare Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 5, "day": 7, "title_fa": "جشن امردادگان", "title_en": "Amordadgan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 5, "day": 17, "title_fa": "روز خبرنگار", "title_en": "Journalists' Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 6, "day": 1, "title_fa": "روز بزرگداشت ابوعلی‌سینا و روز پزشک", "title_en": "Avicenna & Doctors' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 6, "day": 4, "title_fa": "جشن شهریورگان / روز کارمند", "title_en": "Shahrivargan & Employee Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 6, "day": 5, "title_fa": "روز بزرگداشت محمدبن زکریای رازی و روز داروساز", "title_en": "Razi & Pharmacists' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 6, "day": 11, "title_fa": "روز صنعت چاپ", "title_en": "Printing Industry Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 6, "day": 21, "title_fa": "روز سینما", "title_en": "National Cinema Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 6, "day": 27, "title_fa": "روز شعر و ادب فارسی و بزرگداشت استاد شهریار", "title_en": "Persian Poetry & Shahriyar Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 7, "day": 1, "title_fa": "آغاز پاییز / بازگشایی مدارس", "title_en": "First Day of Autumn", "isHoliday": false},
+  {"calendar": "jalali", "month": 7, "day": 8, "title_fa": "روز بزرگداشت مولوی", "title_en": "Rumi (Mowlavi) Commemoration Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 7, "day": 16, "title_fa": "جشن مهرگان", "title_en": "Mehregan Autumn Festival", "isHoliday": false},
+  {"calendar": "jalali", "month": 7, "day": 20, "title_fa": "روز بزرگداشت حافظ شیرازی", "title_en": "Hafez Shirazi Commemoration Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 8, "day": 7, "title_fa": "روز بزرگداشت کوروش بزرگ", "title_en": "Cyrus the Great Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 8, "day": 10, "title_fa": "جشن آبانگان", "title_en": "Abanegan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 8, "day": 13, "title_fa": "روز دانش‌آموز", "title_en": "Pupils' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 8, "day": 24, "title_fa": "روز کتاب، کتاب‌خوانی و کتابدار", "title_en": "Book & Librarian Day", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 9, "day": 9, "title_fa": "جشن آذرگان", "title_en": "Azargan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 9, "day": 16, "title_fa": "روز دانشجو", "title_en": "University Students' Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 9, "day": 25, "title_fa": "روز پژوهش", "title_en": "Research Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 9, "day": 30, "title_fa": "شب یلدا (شب چله)", "title_en": "Shab-e Yalda (Winter Solstice)", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 10, "day": 1, "title_fa": "آغاز زمستان / جشن خرم‌روز", "title_en": "First Day of Winter", "isHoliday": false},
+  {"calendar": "jalali", "month": 10, "day": 15, "title_fa": "جشن دیگان", "title_en": "Deygan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 10, "day": 20, "title_fa": "شهادت امیرکبیر", "title_en": "Martyrdom of Amir Kabir", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 11, "day": 2, "title_fa": "جشن بهمنگان", "title_en": "Bahmangan Celebration", "isHoliday": false},
+  {"calendar": "jalali", "month": 11, "day": 10, "title_fa": "جشن سده", "title_en": "Sadeh Fire Festival", "isHoliday": false},
+  {"calendar": "jalali", "month": 11, "day": 12, "title_fa": "آغاز دهه فجر", "title_en": "Start of Fajr Decade", "isHoliday": false},
+  {"calendar": "jalali", "month": 11, "day": 22, "title_fa": "پیروزی انقلاب اسلامی", "title_en": "Victory of the Islamic Revolution", "isHoliday": true},
+  {"calendar": "jalali", "month": 11, "day": 29, "title_fa": "جشن سپندارمذگان (روز عشق ایرانی)", "title_en": "Sepandarmazgan (Iranian Love Day)", "isHoliday": false},
+
+  {"calendar": "jalali", "month": 12, "day": 5, "title_fa": "روز بزرگداشت خواجه نصیرالدین طوسی و روز مهندس", "title_en": "Engineers' Day & Khajeh Nasir Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 12, "day": 15, "title_fa": "روز درختکاری", "title_en": "Tree Planting Day", "isHoliday": false},
+  {"calendar": "jalali", "month": 12, "day": 29, "title_fa": "روز ملی شدن صنعت نفت ایران", "title_en": "Oil Nationalization Day", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 1, "day": 1, "title_fa": "آغاز سال نو هجری قمری", "title_en": "Islamic New Year (1 Muharram)", "isHoliday": false},
+  {"calendar": "hijri", "month": 1, "day": 9, "title_fa": "تاسوعای حسینی", "title_en": "Tasua (9 Muharram)", "isHoliday": true},
+  {"calendar": "hijri", "month": 1, "day": 10, "title_fa": "عاشورای حسینی", "title_en": "Ashura (10 Muharram)", "isHoliday": true},
+  {"calendar": "hijri", "month": 1, "day": 12, "title_fa": "شهادت حضرت امام سجاد (ع)", "title_en": "Martyrdom of Imam Sajjad", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 2, "day": 20, "title_fa": "اربعین حسینی", "title_en": "Arbaeen (20 Safar)", "isHoliday": true},
+  {"calendar": "hijri", "month": 2, "day": 28, "title_fa": "رحلت حضرت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع)", "title_en": "Demise of Prophet Muhammad & Martyrdom of Imam Hassan", "isHoliday": true},
+  {"calendar": "hijri", "month": 2, "day": 30, "title_fa": "شهادت حضرت امام رضا (ع)", "title_en": "Martyrdom of Imam Reza", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 3, "day": 8, "title_fa": "شهادت امام حسن عسکری (ع)", "title_en": "Martyrdom of Imam Hassan Askari", "isHoliday": true},
+  {"calendar": "hijri", "month": 3, "day": 9, "title_fa": "آغاز امامت حضرت ولی‌عصر (عج)", "title_en": "Start of Imamate of Imam Mahdi", "isHoliday": false},
+  {"calendar": "hijri", "month": 3, "day": 12, "title_fa": "میلاد پیامبر اکرم (ص) به روایت اهل سنت / آغاز هفته وحدت", "title_en": "Start of Islamic Unity Week", "isHoliday": false},
+  {"calendar": "hijri", "month": 3, "day": 17, "title_fa": "میلاد حضرت رسول اکرم (ص) و حضرت امام جعفر صادق (ع)", "title_en": "Birth of Prophet Muhammad & Imam Sadiq", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 4, "day": 8, "title_fa": "ولادت حضرت امام حسن عسکری (ع)", "title_en": "Birth of Imam Hassan Askari", "isHoliday": false},
+  {"calendar": "hijri", "month": 4, "day": 10, "title_fa": "وفات حضرت معصومه (س)", "title_en": "Demise of Hazrat Masoumeh", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 5, "day": 5, "title_fa": "ولادت حضرت زینب (س) و روز پرستار", "title_en": "Birth of Hazrat Zainab & Nurses' Day", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 6, "day": 3, "title_fa": "شهادت حضرت فاطمه زهرا (س)", "title_en": "Martyrdom of Hazrat Fatima Zahra", "isHoliday": true},
+  {"calendar": "hijri", "month": 6, "day": 20, "title_fa": "ولادت حضرت فاطمه زهرا (س)، روز زن و روز مادر", "title_en": "Mother's & Women's Day (Birth of Hazrat Fatima)", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 7, "day": 1, "title_fa": "ولادت حضرت امام محمد باقر (ع)", "title_en": "Birth of Imam Baqir", "isHoliday": false},
+  {"calendar": "hijri", "month": 7, "day": 3, "title_fa": "شهادت حضرت امام علی النقی (ع)", "title_en": "Martyrdom of Imam Hadi", "isHoliday": false},
+  {"calendar": "hijri", "month": 7, "day": 10, "title_fa": "ولادت حضرت امام محمد تقی (ع)", "title_en": "Birth of Imam Javad", "isHoliday": false},
+  {"calendar": "hijri", "month": 7, "day": 13, "title_fa": "ولادت حضرت امام علی (ع) و روز پدر", "title_en": "Birth of Imam Ali & Father's Day", "isHoliday": true},
+  {"calendar": "hijri", "month": 7, "day": 15, "title_fa": "وفات حضرت زینب (س)", "title_en": "Demise of Hazrat Zainab", "isHoliday": false},
+  {"calendar": "hijri", "month": 7, "day": 25, "title_fa": "شهادت حضرت امام موسی کاظم (ع)", "title_en": "Martyrdom of Imam Kadhim", "isHoliday": false},
+  {"calendar": "hijri", "month": 7, "day": 27, "title_fa": "مبعث حضرت رسول اکرم (ص)", "title_en": "Mab'ath (Prophet's Mission)", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 8, "day": 3, "title_fa": "ولادت حضرت امام حسین (ع) و روز پاسدار", "title_en": "Birth of Imam Hussein", "isHoliday": false},
+  {"calendar": "hijri", "month": 8, "day": 4, "title_fa": "ولادت حضرت ابوالفضل العباس (ع) و روز جانباز", "title_en": "Birth of Hazrat Abbas", "isHoliday": false},
+  {"calendar": "hijri", "month": 8, "day": 5, "title_fa": "ولادت حضرت امام زین‌العابدین (ع)", "title_en": "Birth of Imam Sajjad", "isHoliday": false},
+  {"calendar": "hijri", "month": 8, "day": 11, "title_fa": "ولادت حضرت علی‌اکبر (ع) و روز جوان", "title_en": "Birth of Ali Akbar & Youth Day", "isHoliday": false},
+  {"calendar": "hijri", "month": 8, "day": 15, "title_fa": "ولادت حضرت قائم (عج) و جشن نیمه شعبان", "title_en": "Birth of Imam Mahdi (Mid-Sha'ban)", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 9, "day": 1, "title_fa": "آغاز ماه مبارک رمضان", "title_en": "First Day of Ramadan", "isHoliday": false},
+  {"calendar": "hijri", "month": 9, "day": 15, "title_fa": "ولادت حضرت امام حسن مجتبی (ع)", "title_en": "Birth of Imam Hassan", "isHoliday": false},
+  {"calendar": "hijri", "month": 9, "day": 18, "title_fa": "شب قدر", "title_en": "Laylat al-Qadr", "isHoliday": false},
+  {"calendar": "hijri", "month": 9, "day": 19, "title_fa": "ضربت خوردن حضرت امام علی (ع) و شب قدر", "title_en": "Strike of Imam Ali & Laylat al-Qadr", "isHoliday": false},
+  {"calendar": "hijri", "month": 9, "day": 21, "title_fa": "شهادت حضرت امام علی (ع)", "title_en": "Martyrdom of Imam Ali", "isHoliday": true},
+  {"calendar": "hijri", "month": 9, "day": 23, "title_fa": "شب قدر", "title_en": "Laylat al-Qadr (23 Ramadan)", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 10, "day": 1, "title_fa": "عید سعید فطر", "title_en": "Eid al-Fitr (Day 1)", "isHoliday": true},
+  {"calendar": "hijri", "month": 10, "day": 2, "title_fa": "تعطیل به مناسبت عید سعید فطر", "title_en": "Eid al-Fitr Holiday (Day 2)", "isHoliday": true},
+  {"calendar": "hijri", "month": 10, "day": 25, "title_fa": "شهادت حضرت امام جعفر صادق (ع)", "title_en": "Martyrdom of Imam Sadiq", "isHoliday": true},
+
+  {"calendar": "hijri", "month": 11, "day": 1, "title_fa": "ولادت حضرت معصومه (س) و روز دختر", "title_en": "Birth of Hazrat Masoumeh & Daughters' Day", "isHoliday": false},
+  {"calendar": "hijri", "month": 11, "day": 11, "title_fa": "ولادت حضرت امام رضا (ع)", "title_en": "Birth of Imam Reza", "isHoliday": false},
+  {"calendar": "hijri", "month": 11, "day": 29, "title_fa": "شهادت حضرت امام محمد تقی (ع)", "title_en": "Martyrdom of Imam Javad", "isHoliday": false},
+
+  {"calendar": "hijri", "month": 12, "day": 1, "title_fa": "سالروز ازدواج حضرت علی (ع) و حضرت فاطمه (س)", "title_en": "Marriage of Imam Ali & Hazrat Fatima", "isHoliday": false},
+  {"calendar": "hijri", "month": 12, "day": 7, "title_fa": "شهادت حضرت امام محمد باقر (ع)", "title_en": "Martyrdom of Imam Baqir", "isHoliday": false},
+  {"calendar": "hijri", "month": 12, "day": 9, "title_fa": "روز عرفه", "title_en": "Day of Arafah", "isHoliday": false},
+  {"calendar": "hijri", "month": 12, "day": 10, "title_fa": "عید سعید قربان", "title_en": "Eid al-Adha", "isHoliday": true},
+  {"calendar": "hijri", "month": 12, "day": 15, "title_fa": "ولادت حضرت امام علی النقی (ع)", "title_en": "Birth of Imam Hadi", "isHoliday": false},
+  {"calendar": "hijri", "month": 12, "day": 18, "title_fa": "عید سعید غدیر خم", "title_en": "Eid al-Ghadir", "isHoliday": true},
+  {"calendar": "hijri", "month": 12, "day": 24, "title_fa": "روز مباهله", "title_en": "Day of Mubahala", "isHoliday": false}
+]
