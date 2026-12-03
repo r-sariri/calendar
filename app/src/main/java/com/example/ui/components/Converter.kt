@@ -52,15 +52,18 @@ import androidx.compose.ui.unit.sp
 import com.example.AppConstants
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.calendar.CalendarSystem
+import com.example.calendar.CalendarType
 import com.example.calendar.DigitStyle
 import com.example.calendar.GregorianDate
 import com.example.calendar.HijriCalendarType
 import com.example.calendar.HijriDate
 import com.example.calendar.JalaliDate
 import com.example.data.UserSettings
-import com.example.ui.theme.EstedadFontFamily
+import com.example.i18n.AppStrings
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.SuccessMint
+import com.example.ui.theme.displayFontFamilyFor
 
 @Composable
 fun Converter(
@@ -71,6 +74,8 @@ fun Converter(
     BackHandler(onBack = onBack)
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
+    val strings = remember(lang) { AppStrings.forLanguage(lang) }
+    val displayFont = displayFontFamilyFor(lang)
     val clipboard = LocalClipboardManager.current
 
     // Pivot internally on GregorianDate using CalendarMath's explicit conversion functions
@@ -91,13 +96,11 @@ fun Converter(
         currentGregorian.day
     )
     val dow = CalendarMath.dayOfWeekSaturdayFirst(currentJdn)
-    val weekdayName = if (lang == AppLanguage.PERSIAN) {
-        CalendarMath.weekdaysFaFull[dow]
-    } else {
-        CalendarMath.weekdaysEnFull[dow]
+    val weekdayName = CalendarMath.weekdaysFull(lang)[dow]
+    val dir = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val orderedCalendars = remember(settings.calendarType) {
+        listOf(settings.calendarType) + CalendarSystem.otherCalendars(settings.calendarType)
     }
-
-    val dir = if (lang == AppLanguage.PERSIAN) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(LocalLayoutDirection provides dir) {
         ThemedScreenBackground {
@@ -107,10 +110,10 @@ fun Converter(
                     .navigationBarsPadding()
             ) {
                 RoyalTopBar(
-                    title = if (lang == AppLanguage.PERSIAN) "مبدل تاریخ" else "Date Converter",
-                    subtitle = if (lang == AppLanguage.PERSIAN) "شمسی • قمری • میلادی" else "Jalali • Hijri Qamari • Gregorian",
+                    title = strings.converterTitle,
+                    subtitle = strings.converterSubtitle,
                     onBack = onBack,
-                    backContentDescription = if (lang == AppLanguage.PERSIAN) "بازگشت" else "Back"
+                    backContentDescription = strings.backBtn
                 )
 
                 Column(
@@ -121,11 +124,11 @@ fun Converter(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Weekday & RTL Three-Calendar Summary Banner (right-to-left: شمسی، قمری، میلادی)
+                    // Weekday & Three-Calendar Summary Banner (active calendar first)
                     ThemedCard(showAccentDivider = false) {
                         Text(
                             text = weekdayName,
-                            fontFamily = EstedadFontFamily,
+                            fontFamily = displayFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 24.sp,
                             color = theme.textPrimary,
@@ -144,29 +147,28 @@ fun Converter(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SummaryCell(
-                                    label = if (lang == AppLanguage.PERSIAN) "شمسی" else "Jalali",
-                                    value = CalendarMath.formatCompactJalali(jalali, settings.digitStyle, lang),
-                                    modifier = Modifier.weight(1f),
-                                    tag = "converter_summary_jalali"
-                                )
-                                SummaryCell(
-                                    label = if (lang == AppLanguage.PERSIAN) "قمری" else "Hijri",
-                                    value = CalendarMath.formatHijriNumeric(hijri, settings.digitStyle),
-                                    isLtrValue = true,
-                                    modifier = Modifier.weight(1f),
-                                    tag = "converter_summary_hijri"
-                                )
-                                SummaryCell(
-                                    label = if (lang == AppLanguage.PERSIAN) "میلادی" else "Gregorian",
-                                    value = CalendarMath.formatDigits(
-                                        CalendarMath.formatGregorianShortLatin(currentGregorian),
-                                        settings.digitStyle
-                                    ),
-                                    isLtrValue = true,
-                                    modifier = Modifier.weight(1f),
-                                    tag = "converter_summary_gregorian"
-                                )
+                                orderedCalendars.forEach { calType ->
+                                    val cellValue = when (calType) {
+                                        CalendarType.JALALI -> CalendarMath.formatCompactJalali(jalali, settings.digitStyle, lang)
+                                        CalendarType.HIJRI -> CalendarMath.formatHijriNumeric(hijri, settings.digitStyle)
+                                        CalendarType.GREGORIAN -> CalendarMath.formatDigits(
+                                            CalendarMath.formatGregorianShortLatin(currentGregorian),
+                                            settings.digitStyle
+                                        )
+                                    }
+                                    val cellTag = when (calType) {
+                                        CalendarType.JALALI -> "converter_summary_jalali"
+                                        CalendarType.HIJRI -> "converter_summary_hijri"
+                                        CalendarType.GREGORIAN -> "converter_summary_gregorian"
+                                    }
+                                    SummaryCell(
+                                        label = CalendarSystem.shortCalendarLabel(calType, lang),
+                                        value = cellValue,
+                                        isLtrValue = calType != CalendarType.JALALI,
+                                        modifier = Modifier.weight(1f),
+                                        tag = cellTag
+                                    )
+                                }
                             }
                         }
 
@@ -176,7 +178,7 @@ fun Converter(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             RoyalPillButton(
-                                text = if (lang == AppLanguage.PERSIAN) "امروز" else "Today",
+                                text = strings.today,
                                 onClick = {
                                     currentGregorian = CalendarMath.todayGregorian()
                                     copiedNotice = false
@@ -186,19 +188,10 @@ fun Converter(
                                 testTag = "converter_today_button"
                             )
                             RoyalPillButton(
-                                text = if (lang == AppLanguage.PERSIAN) "کپی تاریخ‌ها" else "Copy Dates",
+                                text = strings.converterCopySummary,
                                 onClick = {
-                                    val summary = buildString {
-                                        append(CalendarMath.formatFullJalali(jalali, currentJdn, settings.digitStyle, lang))
-                                        append("\n")
-                                        append(CalendarMath.formatHijri(hijri, settings.digitStyle, lang))
-                                        append("\n")
-                                        append(
-                                            CalendarMath.formatDigits(
-                                                CalendarMath.formatGregorianFullLatin(currentGregorian),
-                                                settings.digitStyle
-                                            )
-                                        )
+                                    val summary = orderedCalendars.joinToString("\n") { calType ->
+                                        CalendarSystem.formatFullDate(calType, currentJdn, lang)
                                     }
                                     clipboard.setText(AnnotatedString(summary))
                                     copiedNotice = true
@@ -219,7 +212,7 @@ fun Converter(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (lang == AppLanguage.PERSIAN) "در حافظه کپی شد" else "Copied to clipboard",
+                                    text = strings.copiedMsg,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = SuccessMint
                                 )
@@ -227,77 +220,77 @@ fun Converter(
                         }
                     }
 
-                    // 1. شمسی (Jalali)
-                    LinkedDateInputCard(
-                        title = if (lang == AppLanguage.PERSIAN) "شمسی (خورشیدی)" else "Jalali (Solar)",
-                        formattedSummary = CalendarMath.formatFullJalali(jalali, currentJdn, settings.digitStyle, lang),
-                        year = jalali.year,
-                        monthIndex = jalali.month,
-                        day = jalali.day,
-                        monthNames = if (lang == AppLanguage.PERSIAN) CalendarMath.jalaliMonthsFa else CalendarMath.jalaliMonthsEn,
-                        maxDay = CalendarMath.jalaliMonthLength(jalali.year, jalali.month),
-                        minYear = 1300,
-                        maxYear = 1500,
-                        digitStyle = settings.digitStyle,
-                        language = lang,
-                        testPrefix = "jalali",
-                        onDateChanged = { y, m, d ->
-                            val clampedDay = d.coerceIn(1, CalendarMath.jalaliMonthLength(y, m))
-                            currentGregorian = CalendarMath.jalaliToGregorian(JalaliDate(y, m, clampedDay))
-                            copiedNotice = false
-                        }
-                    )
-
-                    // 2. قمری (Hijri Qamari — numeric YYYY/MM/DD & month 01..12)
-                    LinkedDateInputCard(
-                        title = if (lang == AppLanguage.PERSIAN) "قمری (هجری قمری)" else "Hijri Qamari (Lunar)",
-                        formattedSummary = CalendarMath.formatHijriNumeric(hijri, settings.digitStyle),
-                        year = hijri.year,
-                        monthIndex = hijri.month,
-                        day = hijri.day,
-                        monthNames = CalendarMath.hijriMonthsNumeric(settings.digitStyle),
-                        maxDay = CalendarMath.hijriMonthLength(hijri.year, hijri.month, HijriCalendarType.UMALQURA),
-                        minYear = 1320,
-                        maxYear = 1520,
-                        digitStyle = settings.digitStyle,
-                        language = lang,
-                        testPrefix = "hijri",
-                        onDateChanged = { y, m, d ->
-                            val clampedDay = d.coerceIn(1, CalendarMath.hijriMonthLength(y, m, HijriCalendarType.UMALQURA))
-                            currentGregorian = CalendarMath.hijriToGregorian(
-                                HijriDate(y, m, clampedDay),
-                                AppConstants.HIJRI_OFFSET,
-                                HijriCalendarType.UMALQURA
+                    orderedCalendars.forEach { calType ->
+                        when (calType) {
+                            CalendarType.JALALI -> LinkedDateInputCard(
+                                title = CalendarSystem.fullCalendarTitle(CalendarType.JALALI, lang),
+                                formattedSummary = CalendarMath.formatFullJalali(jalali, currentJdn, settings.digitStyle, lang),
+                                year = jalali.year,
+                                monthIndex = jalali.month,
+                                day = jalali.day,
+                                monthNames = CalendarMath.jalaliMonths(lang),
+                                maxDay = CalendarMath.jalaliMonthLength(jalali.year, jalali.month),
+                                minYear = 1300,
+                                maxYear = 1500,
+                                digitStyle = settings.digitStyle,
+                                strings = strings,
+                                testPrefix = "jalali",
+                                onDateChanged = { y, m, d ->
+                                    val clampedDay = d.coerceIn(1, CalendarMath.jalaliMonthLength(y, m))
+                                    currentGregorian = CalendarMath.jalaliToGregorian(JalaliDate(y, m, clampedDay))
+                                    copiedNotice = false
+                                }
                             )
-                            copiedNotice = false
+                            CalendarType.HIJRI -> LinkedDateInputCard(
+                                title = CalendarSystem.fullCalendarTitle(CalendarType.HIJRI, lang),
+                                formattedSummary = CalendarMath.formatHijriNumeric(hijri, settings.digitStyle),
+                                year = hijri.year,
+                                monthIndex = hijri.month,
+                                day = hijri.day,
+                                monthNames = CalendarMath.hijriMonthsNumeric(settings.digitStyle),
+                                maxDay = CalendarMath.hijriMonthLength(hijri.year, hijri.month, HijriCalendarType.UMALQURA),
+                                minYear = 1320,
+                                maxYear = 1520,
+                                digitStyle = settings.digitStyle,
+                                strings = strings,
+                                footnote = strings.hijriCaveat,
+                                testPrefix = "hijri",
+                                onDateChanged = { y, m, d ->
+                                    val clampedDay = d.coerceIn(1, CalendarMath.hijriMonthLength(y, m, HijriCalendarType.UMALQURA))
+                                    currentGregorian = CalendarMath.hijriToGregorian(
+                                        HijriDate(y, m, clampedDay),
+                                        AppConstants.HIJRI_OFFSET,
+                                        HijriCalendarType.UMALQURA
+                                    )
+                                    copiedNotice = false
+                                }
+                            )
+                            CalendarType.GREGORIAN -> LinkedDateInputCard(
+                                title = CalendarSystem.fullCalendarTitle(CalendarType.GREGORIAN, lang),
+                                formattedSummary = CalendarMath.formatDigits(
+                                    CalendarMath.formatGregorianNumeric(currentGregorian),
+                                    settings.digitStyle
+                                ),
+                                year = currentGregorian.year,
+                                monthIndex = currentGregorian.month,
+                                day = currentGregorian.day,
+                                monthNames = CalendarMath.gregorianMonthsNumeric.map {
+                                    CalendarMath.formatDigits(it, settings.digitStyle)
+                                },
+                                maxDay = CalendarMath.gregorianMonthLength(currentGregorian.year, currentGregorian.month),
+                                minYear = 1920,
+                                maxYear = 2120,
+                                digitStyle = settings.digitStyle,
+                                strings = strings,
+                                testPrefix = "gregorian",
+                                onDateChanged = { y, m, d ->
+                                    val clampedDay = d.coerceIn(1, CalendarMath.gregorianMonthLength(y, m))
+                                    currentGregorian = GregorianDate(y, m, clampedDay)
+                                    copiedNotice = false
+                                }
+                            )
                         }
-                    )
-
-                    // 3. میلادی (Gregorian — numeric YYYY/MM/DD & month 01..12)
-                    LinkedDateInputCard(
-                        title = if (lang == AppLanguage.PERSIAN) "میلادی" else "Gregorian",
-                        formattedSummary = CalendarMath.formatDigits(
-                            CalendarMath.formatGregorianNumeric(currentGregorian),
-                            settings.digitStyle
-                        ),
-                        year = currentGregorian.year,
-                        monthIndex = currentGregorian.month,
-                        day = currentGregorian.day,
-                        monthNames = CalendarMath.gregorianMonthsNumeric.map {
-                            CalendarMath.formatDigits(it, settings.digitStyle)
-                        },
-                        maxDay = CalendarMath.gregorianMonthLength(currentGregorian.year, currentGregorian.month),
-                        minYear = 1920,
-                        maxYear = 2120,
-                        digitStyle = settings.digitStyle,
-                        language = lang,
-                        testPrefix = "gregorian",
-                        onDateChanged = { y, m, d ->
-                            val clampedDay = d.coerceIn(1, CalendarMath.gregorianMonthLength(y, m))
-                            currentGregorian = GregorianDate(y, m, clampedDay)
-                            copiedNotice = false
-                        }
-                    )
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -369,7 +362,8 @@ private fun LinkedDateInputCard(
     minYear: Int,
     maxYear: Int,
     digitStyle: DigitStyle,
-    language: AppLanguage,
+    strings: AppStrings,
+    footnote: String? = null,
     testPrefix: String,
     onDateChanged: (year: Int, month: Int, day: Int) -> Unit
 ) {
@@ -398,7 +392,7 @@ private fun LinkedDateInputCard(
         ) {
             // Day stepper
             StepperBox(
-                label = if (language == AppLanguage.PERSIAN) "روز" else "Day",
+                label = strings.converterDayLabel,
                 valueText = CalendarMath.formatInt(day, digitStyle),
                 onDec = {
                     val nextDay = if (day <= 1) maxDay else day - 1
@@ -427,7 +421,7 @@ private fun LinkedDateInputCard(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (language == AppLanguage.PERSIAN) "ماه" else "Month",
+                        text = strings.converterMonthLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = theme.textMuted
                     )
@@ -469,12 +463,22 @@ private fun LinkedDateInputCard(
 
             // Year stepper
             StepperBox(
-                label = if (language == AppLanguage.PERSIAN) "سال" else "Year",
+                label = strings.converterYearLabel,
                 valueText = CalendarMath.formatInt(year, digitStyle),
                 onDec = { onDateChanged((year - 1).coerceAtLeast(minYear), monthIndex, day) },
                 onInc = { onDateChanged((year + 1).coerceAtMost(maxYear), monthIndex, day) },
                 testPrefix = "${testPrefix}_year",
                 modifier = Modifier.weight(1.05f)
+            )
+        }
+
+        if (!footnote.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = footnote,
+                style = MaterialTheme.typography.labelSmall,
+                color = theme.textMuted,
+                textAlign = TextAlign.Center
             )
         }
     }

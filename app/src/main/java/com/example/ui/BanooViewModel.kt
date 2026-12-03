@@ -5,38 +5,53 @@ import android.content.Context
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
-import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.AppConstants
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.calendar.CalendarSystem
+import com.example.calendar.CalendarType
 import com.example.calendar.GregorianDate
 import com.example.calendar.HijriCalendarType
 import com.example.calendar.HijriDate
 import com.example.calendar.JalaliDate
+import com.example.calendar.WeekStartDay
+import com.example.data.BackupManager
+import com.example.data.BackupParseResult
 import com.example.data.CalendarOccasion
+import com.example.data.CountdownsRepository
 import com.example.data.DatedOccasion
 import com.example.data.EventsRepository
+import com.example.data.InputSanitizer
+import com.example.data.MahnegarDatabase
 import com.example.data.MatchedPersonalEvent
 import com.example.data.NotesRepository
 import com.example.data.OccasionsRepository
+import com.example.data.ParsedBackupPayload
 import com.example.data.PersonalEvent
+import com.example.data.PinCountdownResult
+import com.example.data.PinnedCountdown
+import com.example.data.ResolvedCountdown
 import com.example.data.SettingsRepository
 import com.example.data.TextScale
 import com.example.data.UserSettings
 import com.example.data.WidgetCornerSize
 import com.example.data.WidgetStyle
+import com.example.data.WidgetTextScale
+import com.example.i18n.AppStrings
 import com.example.notifications.PrayerAlarmScheduler
 import com.example.notifications.StatusWidgetNotifier
 import com.example.prayer.DailyPrayerTimes
-import com.example.prayer.IranCities
 import com.example.prayer.PrayerTimeCalculator
+import com.example.prayer.WorldCities
 import com.example.ui.components.BackgroundAssetLoader
 import com.example.weather.WeatherRepository
 import com.example.weather.WeatherUiState
 import com.example.widget.MahnegarWidgetProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +64,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+@Immutable
 data class CalendarDayCell(
     val jdn: Int,
     val jalali: JalaliDate,
@@ -62,19 +79,29 @@ data class CalendarDayCell(
     val hasOccasions: Boolean,
     val hasNote: Boolean,
     val occasions: List<CalendarOccasion>,
-    val personalEvents: List<MatchedPersonalEvent> = emptyList()
+    val personalEvents: List<MatchedPersonalEvent> = emptyList(),
+    val primaryDayNumber: Int = jalali.day,
+    val isWeekend: Boolean = isFriday
 )
 
+@Immutable
 data class GridCellEntry(
     val cell: CalendarDayCell,
     val isCurrentMonth: Boolean
 )
 
+@Immutable
 data class DayDetailState(
     val cell: CalendarDayCell,
     val prayerTimes: DailyPrayerTimes,
     val tomorrowFajrMinutes: Double,
     val noteText: String
+)
+
+private data class MonthCursor(
+    val calendarType: CalendarType,
+    val year: Int,
+    val month: Int
 )
 
 private data class CombinedMeta(
@@ -84,6 +111,7 @@ private data class CombinedMeta(
     val events: List<PersonalEvent>
 )
 
+@Immutable
 data class CalendarUiState(
     val todayJdn: Int,
     val todayJalali: JalaliDate,
@@ -95,7 +123,9 @@ data class CalendarUiState(
     val selectedJdn: Int,
     val selectedDayDetail: DayDetailState,
     val monthOccasions: List<DatedOccasion>,
-    val isMonthPickerOpen: Boolean = false
+    val isMonthPickerOpen: Boolean = false,
+    val calendarType: CalendarType = CalendarType.JALALI,
+    val weekStart: WeekStartDay = WeekStartDay.SATURDAY
 )
 
 class BanooViewModel(
@@ -103,19 +133,24 @@ class BanooViewModel(
     private val savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
 
+    // SettingsRepository MUST be created before MahnegarDatabase repositories so legacy-install detection
+    // checks pre-existing storage before SQLite creates an empty DB on fresh installs.
     private val settingsRepo = SettingsRepository(application)
-    private val occasionsRepo = OccasionsRepository(application)
-    private val notesRepo = NotesRepository(application)
-    private val eventsRepo = EventsRepository(application)
-    private val weatherRepo = WeatherRepository(application)
-
     private val initialSettings = settingsRepo.readInitialSettings()
+
+    private val db = MahnegarDatabase.getInstance(application)
+    private val occasionsRepo = OccasionsRepository(application)
+    private val notesRepo = NotesRepository(application, db)
+    private val eventsRepo = EventsRepository(application, db)
+    private val countdownsRepo = CountdownsRepository(application, db)
+    private val weatherRepo = WeatherRepository(application)
 
     val settings: StateFlow<UserSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialSettings)
 
     val notesMap: StateFlow<Map<String, String>> = notesRepo.notesFlow
     val eventsList: StateFlow<List<PersonalEvent>> = eventsRepo.eventsFlow
+    val pinnedCountdowns: StateFlow<List<PinnedCountdown>> = countdownsRepo.countdownsFlow
 
     private val _weatherState = MutableStateFlow<WeatherUiState>(WeatherUiState.Loading)
     val weatherState: StateFlow<WeatherUiState> = _weatherState.asStateFlow()
@@ -123,18 +158,39 @@ class BanooViewModel(
 
     private val initialTodayJdn = CalendarMath.todayJdn()
     private val initialTodayJalali = CalendarMath.jdnToJalali(initialTodayJdn)
+    private val initialCalendarType = savedStateHandle.get<String>(KEY_CALENDAR_TYPE)
+        ?.let { CalendarType.fromWire(it) }
+        ?: initialSettings.calendarType
+    private val initialYearMonth = CalendarSystem.yearMonthForJdn(initialCalendarType, initialTodayJdn)
 
-    private val _displayedYear = MutableStateFlow(
-        savedStateHandle.get<Int>(KEY_VIEW_YEAR) ?: initialTodayJalali.year
-    )
-    private val _displayedMonth = MutableStateFlow(
-        savedStateHandle.get<Int>(KEY_VIEW_MONTH) ?: initialTodayJalali.month
+    private val _monthCursor = MutableStateFlow(
+        MonthCursor(
+            calendarType = initialCalendarType,
+            year = savedStateHandle.get<Int>(KEY_VIEW_YEAR) ?: initialYearMonth.first,
+            month = savedStateHandle.get<Int>(KEY_VIEW_MONTH) ?: initialYearMonth.second
+        )
     )
     private val _selectedJdn = MutableStateFlow(
         savedStateHandle.get<Int>(KEY_SELECTED_JDN) ?: initialTodayJdn
     )
     private val _todayJdn = MutableStateFlow(initialTodayJdn)
     private val _isMonthPickerOpen = MutableStateFlow(false)
+
+    val resolvedCountdowns: StateFlow<List<ResolvedCountdown>> = combine(
+        countdownsRepo.countdownsFlow,
+        _todayJdn
+    ) { list, todayJdn ->
+        CountdownsRepository.resolveAndSort(list, todayJdn, AppConstants.HIJRI_OFFSET, HijriCalendarType.UMALQURA)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        CountdownsRepository.resolveAndSort(
+            countdownsRepo.countdownsFlow.value,
+            initialTodayJdn,
+            AppConstants.HIJRI_OFFSET,
+            HijriCalendarType.UMALQURA
+        )
+    )
 
     private val _locationFeedback = MutableStateFlow<String?>(null)
     val locationFeedback: StateFlow<String?> = _locationFeedback.asStateFlow()
@@ -149,16 +205,24 @@ class BanooViewModel(
     }
 
     val calendarState: StateFlow<CalendarUiState> = combine(
-        _displayedYear,
-        _displayedMonth,
+        _monthCursor,
         _selectedJdn,
         _todayJdn,
         _combinedMeta
-    ) { year, month, selectedJdn, todayJdn, meta ->
+    ) { cursor, selectedJdn, todayJdn, meta ->
         val (pickerOpen, userSettings, notes, events) = meta
-        val monthLen = CalendarMath.jalaliMonthLength(year, month)
-        val firstJdn = CalendarMath.jalaliToJdn(year, month, 1)
-        val leadingEmpty = CalendarMath.dayOfWeekSaturdayFirst(firstJdn)
+        val calType = userSettings.calendarType
+        val weekStart = userSettings.effectiveWeekStart
+        val (year, month) = if (cursor.calendarType == calType) {
+            cursor.year to cursor.month
+        } else {
+            CalendarSystem.yearMonthForJdn(calType, selectedJdn)
+        }
+
+        val monthLen = CalendarSystem.monthLength(calType, year, month)
+        val firstJdn = CalendarSystem.toJdn(calType, year, month, 1)
+        val firstDow = CalendarMath.dayOfWeekSaturdayFirst(firstJdn)
+        val leadingEmpty = CalendarSystem.leadingDayCount(firstDow, weekStart)
         val rows = ((leadingEmpty + monthLen + 6) / 7).coerceAtLeast(5)
         val totalSlots = rows * 7
 
@@ -178,21 +242,24 @@ class BanooViewModel(
             }
         }
 
-        val monthOccasions = occasionsRepo.getOccasionsInJalaliMonth(
-            jy = year,
-            jm = month,
+        val monthOccasions = occasionsRepo.getOccasionsInMonth(
+            calendarType = calType,
+            year = year,
+            month = month,
             hijriOffset = AppConstants.HIJRI_OFFSET,
             hijriType = HijriCalendarType.UMALQURA
         )
 
         val selectedCell = buildCell(selectedJdn, todayJdn, userSettings, notes, events)
         val (lat, lon) = userSettings.activeCoordinates()
+        val tzId = userSettings.activeTimezoneId()
         val selectedTimes = PrayerTimeCalculator.calculate(
             date = selectedCell.gregorian,
             latitude = lat,
             longitude = lon,
             method = userSettings.prayerMethod,
-            timezoneMode = userSettings.timezoneMode
+            timezoneMode = userSettings.timezoneMode,
+            timezoneId = tzId
         )
         val nextDayGreg = CalendarMath.jdnToGregorian(selectedJdn + 1)
         val nextDayTimes = PrayerTimeCalculator.calculate(
@@ -200,7 +267,8 @@ class BanooViewModel(
             latitude = lat,
             longitude = lon,
             method = userSettings.prayerMethod,
-            timezoneMode = userSettings.timezoneMode
+            timezoneMode = userSettings.timezoneMode,
+            timezoneId = tzId
         )
         val selectedNote = notes[NotesRepository.keyFor(selectedCell.jalali)].orEmpty()
 
@@ -220,7 +288,9 @@ class BanooViewModel(
                 noteText = selectedNote
             ),
             monthOccasions = monthOccasions,
-            isMonthPickerOpen = pickerOpen
+            isMonthPickerOpen = pickerOpen,
+            calendarType = calType,
+            weekStart = weekStart
         )
     }.stateIn(
         viewModelScope,
@@ -228,32 +298,39 @@ class BanooViewModel(
         run {
             val notes = notesRepo.notesFlow.value
             val events = eventsRepo.eventsFlow.value
-            val initYear = _displayedYear.value
-            val initMonth = _displayedMonth.value
+            val calType = initialSettings.calendarType
+            val weekStart = initialSettings.effectiveWeekStart
+            val initYear = _monthCursor.value.year
+            val initMonth = _monthCursor.value.month
             val initSelected = _selectedJdn.value
             val cell = buildCell(initSelected, initialTodayJdn, initialSettings, notes, events)
             val (lat, lon) = initialSettings.activeCoordinates()
+            val tzId = initialSettings.activeTimezoneId()
             val times = PrayerTimeCalculator.calculate(
                 date = cell.gregorian,
                 latitude = lat,
                 longitude = lon,
                 method = initialSettings.prayerMethod,
-                timezoneMode = initialSettings.timezoneMode
+                timezoneMode = initialSettings.timezoneMode,
+                timezoneId = tzId
             )
             val tomorrowTimes = PrayerTimeCalculator.calculate(
                 date = CalendarMath.jdnToGregorian(initSelected + 1),
                 latitude = lat,
                 longitude = lon,
                 method = initialSettings.prayerMethod,
-                timezoneMode = initialSettings.timezoneMode
+                timezoneMode = initialSettings.timezoneMode,
+                timezoneId = tzId
             )
+            val firstJdn = CalendarSystem.toJdn(calType, initYear, initMonth, 1)
             CalendarUiState(
                 todayJdn = initialTodayJdn,
                 todayJalali = initialTodayJalali,
                 displayedYear = initYear,
                 displayedMonth = initMonth,
-                leadingEmptySlots = CalendarMath.dayOfWeekSaturdayFirst(
-                    CalendarMath.jalaliToJdn(initYear, initMonth, 1)
+                leadingEmptySlots = CalendarSystem.leadingDayCount(
+                    CalendarMath.dayOfWeekSaturdayFirst(firstJdn),
+                    weekStart
                 ),
                 days = emptyList(),
                 gridCells = emptyList(),
@@ -264,19 +341,24 @@ class BanooViewModel(
                     tomorrowFajrMinutes = tomorrowTimes.fajrMinutes,
                     noteText = notes[NotesRepository.keyFor(cell.jalali)].orEmpty()
                 ),
-                monthOccasions = emptyList()
+                monthOccasions = emptyList(),
+                calendarType = calType,
+                weekStart = weekStart
             )
         }
     )
 
     init {
-        runCatching {
-            val failures = CalendarMath.runConversionSelfTests()
-            if (failures.isEmpty()) {
-                Log.i("BanooSelfTest", "Calendar conversion self-tests PASSED (26 Azar 1405 = 17 Dec 2026 Thu, 1 Farvardin 1405 = 21 Mar 2026)")
-            } else {
-                Log.e("BanooSelfTest", "Calendar conversion self-tests FAILED: $failures")
-            }
+        // Keep displayed month cursor synchronized when CalendarType changes
+        viewModelScope.launch {
+            settings
+                .map { it.calendarType }
+                .distinctUntilChanged()
+                .collect { calType ->
+                    if (_monthCursor.value.calendarType != calType) {
+                        syncCursorToDate(calType, _selectedJdn.value)
+                    }
+                }
         }
 
         // Pre-warm active theme background immediately so first paint and sub-route returns never flash
@@ -289,23 +371,20 @@ class BanooViewModel(
                 }
         }
 
+        // Midnight rollover observer (no 60s wakeups or polling)
         viewModelScope.launch {
             while (true) {
-                val nowMs = System.currentTimeMillis()
-                val waitMs = (60_000L - (nowMs % 60_000L) + 150L).coerceIn(1_000L, 60_150L)
+                val cal = java.util.Calendar.getInstance()
+                val nowSec = cal.get(java.util.Calendar.HOUR_OF_DAY) * 3600L +
+                    cal.get(java.util.Calendar.MINUTE) * 60L +
+                    cal.get(java.util.Calendar.SECOND)
+                val waitMs = ((86_400L - nowSec + 2L).coerceAtLeast(5L)) * 1000L
                 delay(waitMs)
                 val latest = CalendarMath.todayJdn()
                 if (latest != _todayJdn.value) {
                     _todayJdn.value = latest
                 }
-                val currentSettings = settings.value
-                if (currentSettings.statusNotificationEnabled) {
-                    StatusWidgetNotifier.updateOngoingNotification(
-                        getApplication(),
-                        currentSettings
-                    )
-                }
-                MahnegarWidgetProvider.refreshAll(getApplication())
+                refreshWidgetsAndOngoingNotification()
             }
         }
 
@@ -319,9 +398,14 @@ class BanooViewModel(
                 }
         }
 
-        // Keep ongoing notification-shade widget and home-screen AppWidget synced with settings, events & day changes
+        // Keep ongoing notification-shade widget and home-screen AppWidget synced with settings, events, countdowns & day changes
         viewModelScope.launch {
-            combine(settings, eventsRepo.eventsFlow, _todayJdn) { s, _, _ -> s }
+            combine(
+                settings,
+                eventsRepo.eventsFlow,
+                countdownsRepo.countdownsFlow,
+                _todayJdn
+            ) { s, _, _, _ -> s }
                 .collect { latestSettings ->
                     StatusWidgetNotifier.updateOngoingNotification(
                         getApplication(),
@@ -330,6 +414,44 @@ class BanooViewModel(
                     MahnegarWidgetProvider.refreshAll(getApplication())
                 }
         }
+    }
+
+    private fun syncCursorToDate(calType: CalendarType, jdn: Int) {
+        val (y, m) = CalendarSystem.yearMonthForJdn(calType, jdn)
+        _monthCursor.value = MonthCursor(calType, y, m)
+        savedStateHandle[KEY_CALENDAR_TYPE] = calType.wire
+        savedStateHandle[KEY_VIEW_YEAR] = y
+        savedStateHandle[KEY_VIEW_MONTH] = m
+    }
+
+    fun onAppForegrounded() {
+        val latest = CalendarMath.todayJdn()
+        if (latest != _todayJdn.value) {
+            _todayJdn.value = latest
+        }
+        refreshWidgetsAndOngoingNotification()
+        val (lat, lon) = settings.value.activeCoordinates()
+        val cached = weatherRepo.readCached(lat, lon)
+        if (cached == null || weatherRepo.isStale(cached)) {
+            loadWeatherForCoordinates(lat, lon, force = false)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            BackupManager.maybeRunWeeklyAutoBackup(
+                context = getApplication(),
+                settings = settings.value,
+                notesMap = notesRepo.notesFlow.value,
+                events = eventsRepo.eventsFlow.value,
+                countdowns = countdownsRepo.countdownsFlow.value
+            )
+        }
+    }
+
+    private fun refreshWidgetsAndOngoingNotification() {
+        val currentSettings = settings.value
+        if (currentSettings.statusNotificationEnabled) {
+            StatusWidgetNotifier.updateOngoingNotification(getApplication(), currentSettings)
+        }
+        MahnegarWidgetProvider.refreshAll(getApplication())
     }
 
     fun refreshWeather(force: Boolean = true) {
@@ -367,8 +489,9 @@ class BanooViewModel(
                         )
                     } else {
                         _weatherState.value = WeatherUiState.Error(
-                            messageFa = "دریافت پیش‌بینی آب‌وهوا ممکن نشد",
-                            messageEn = "Unable to load weather forecast"
+                            messageFa = AppStrings.PERSIAN.weatherUnavailable,
+                            messageAr = AppStrings.ARABIC.weatherUnavailable,
+                            messageEn = AppStrings.ENGLISH.weatherUnavailable
                         )
                     }
                 }
@@ -382,15 +505,18 @@ class BanooViewModel(
         notes: Map<String, String>,
         events: List<PersonalEvent>
     ): CalendarDayCell {
+        val calType = userSettings.calendarType
         val j = CalendarMath.jdnToJalali(jdn)
         val h = CalendarMath.jdnToHijri(jdn, AppConstants.HIJRI_OFFSET, HijriCalendarType.UMALQURA)
         val g = CalendarMath.jdnToGregorian(jdn)
         val dow = CalendarMath.dayOfWeekSaturdayFirst(jdn)
-        val occs = occasionsRepo.getOccasionsForDate(j, h, jdn)
-        val matchedEvents = EventsRepository.eventsForDate(events, j, h, HijriCalendarType.UMALQURA)
+        val occs = occasionsRepo.getOccasionsForDate(calType, j, h, g, jdn)
+        val matchedEvents = EventsRepository.eventsForDate(events, j, h, HijriCalendarType.UMALQURA, g)
         val isFri = dow == 6
-        val isHol = isFri || occs.any { it.isHoliday }
+        val isWknd = CalendarSystem.isWeekend(calType, dow)
+        val isHol = isWknd || occs.any { it.isHoliday }
         val hasNote = !notes[NotesRepository.keyFor(j)].isNullOrBlank()
+        val primaryDay = CalendarSystem.dayOfMonthForJdn(calType, jdn)
         return CalendarDayCell(
             jdn = jdn,
             jalali = j,
@@ -403,7 +529,9 @@ class BanooViewModel(
             hasOccasions = occs.isNotEmpty(),
             hasNote = hasNote,
             occasions = occs,
-            personalEvents = matchedEvents
+            personalEvents = matchedEvents,
+            primaryDayNumber = primaryDay,
+            isWeekend = isWknd
         )
     }
 
@@ -414,13 +542,15 @@ class BanooViewModel(
         val todayJdn = current.todayJdn
         val cell = buildCell(todayJdn, todayJdn, s, notesRepo.notesFlow.value, eventsRepo.eventsFlow.value)
         val (lat, lon) = s.activeCoordinates()
-        val times = PrayerTimeCalculator.calculate(cell.gregorian, lat, lon, s.prayerMethod, s.timezoneMode)
+        val tzId = s.activeTimezoneId()
+        val times = PrayerTimeCalculator.calculate(cell.gregorian, lat, lon, s.prayerMethod, s.timezoneMode, tzId)
         val nextTimes = PrayerTimeCalculator.calculate(
             CalendarMath.jdnToGregorian(todayJdn + 1),
             lat,
             lon,
             s.prayerMethod,
-            s.timezoneMode
+            s.timezoneMode,
+            tzId
         )
         return DayDetailState(
             cell = cell,
@@ -454,32 +584,38 @@ class BanooViewModel(
     }
 
     fun nextMonth() {
-        val m = _displayedMonth.value
-        val y = _displayedYear.value
-        val nextY = if (m == 12) y + 1 else y
-        val nextM = if (m == 12) 1 else m + 1
-        _displayedYear.value = nextY
-        _displayedMonth.value = nextM
+        val calType = settings.value.calendarType
+        val cur = _monthCursor.value
+        val bounds = CalendarSystem.yearBounds(calType)
+        val (baseY, baseM) = if (cur.calendarType == calType) cur.year to cur.month else CalendarSystem.yearMonthForJdn(calType, _selectedJdn.value)
+        val (rawNextY, nextM) = CalendarSystem.nextMonth(baseY, baseM)
+        val nextY = rawNextY.coerceIn(bounds.first, bounds.last)
+        _monthCursor.value = MonthCursor(calType, nextY, nextM)
+        savedStateHandle[KEY_CALENDAR_TYPE] = calType.wire
         savedStateHandle[KEY_VIEW_YEAR] = nextY
         savedStateHandle[KEY_VIEW_MONTH] = nextM
     }
 
     fun previousMonth() {
-        val m = _displayedMonth.value
-        val y = _displayedYear.value
-        val prevY = if (m == 1) y - 1 else y
-        val prevM = if (m == 1) 12 else m - 1
-        _displayedYear.value = prevY
-        _displayedMonth.value = prevM
+        val calType = settings.value.calendarType
+        val cur = _monthCursor.value
+        val bounds = CalendarSystem.yearBounds(calType)
+        val (baseY, baseM) = if (cur.calendarType == calType) cur.year to cur.month else CalendarSystem.yearMonthForJdn(calType, _selectedJdn.value)
+        val (rawPrevY, prevM) = CalendarSystem.prevMonth(baseY, baseM)
+        val prevY = rawPrevY.coerceIn(bounds.first, bounds.last)
+        _monthCursor.value = MonthCursor(calType, prevY, prevM)
+        savedStateHandle[KEY_CALENDAR_TYPE] = calType.wire
         savedStateHandle[KEY_VIEW_YEAR] = prevY
         savedStateHandle[KEY_VIEW_MONTH] = prevM
     }
 
     fun setMonthYear(year: Int, month: Int) {
-        val clampedY = year.coerceIn(1300, 1500)
+        val calType = settings.value.calendarType
+        val bounds = CalendarSystem.yearBounds(calType)
+        val clampedY = year.coerceIn(bounds.first, bounds.last)
         val clampedM = month.coerceIn(1, 12)
-        _displayedYear.value = clampedY
-        _displayedMonth.value = clampedM
+        _monthCursor.value = MonthCursor(calType, clampedY, clampedM)
+        savedStateHandle[KEY_CALENDAR_TYPE] = calType.wire
         savedStateHandle[KEY_VIEW_YEAR] = clampedY
         savedStateHandle[KEY_VIEW_MONTH] = clampedM
         _isMonthPickerOpen.value = false
@@ -488,27 +624,24 @@ class BanooViewModel(
     fun jumpToToday(): Boolean {
         val latestToday = CalendarMath.todayJdn()
         _todayJdn.value = latestToday
-        val todayJ = CalendarMath.jdnToJalali(latestToday)
+        val calType = settings.value.calendarType
+        val (y, m) = CalendarSystem.yearMonthForJdn(calType, latestToday)
+        val cur = _monthCursor.value
         val alreadyViewingToday =
-            _displayedYear.value == todayJ.year &&
-                _displayedMonth.value == todayJ.month &&
+            cur.calendarType == calType &&
+                cur.year == y &&
+                cur.month == m &&
                 _selectedJdn.value == latestToday
-        _displayedYear.value = todayJ.year
-        _displayedMonth.value = todayJ.month
+        syncCursorToDate(calType, latestToday)
         _selectedJdn.value = latestToday
-        savedStateHandle[KEY_VIEW_YEAR] = todayJ.year
-        savedStateHandle[KEY_VIEW_MONTH] = todayJ.month
         savedStateHandle[KEY_SELECTED_JDN] = latestToday
         return alreadyViewingToday
     }
 
     fun jumpToDate(jdn: Int) {
-        val j = CalendarMath.jdnToJalali(jdn)
-        _displayedYear.value = j.year
-        _displayedMonth.value = j.month
+        val calType = settings.value.calendarType
+        syncCursorToDate(calType, jdn)
         _selectedJdn.value = jdn
-        savedStateHandle[KEY_VIEW_YEAR] = j.year
-        savedStateHandle[KEY_VIEW_MONTH] = j.month
         savedStateHandle[KEY_SELECTED_JDN] = jdn
     }
 
@@ -525,14 +658,16 @@ class BanooViewModel(
             fromJdn = _todayJdn.value,
             daysHorizon = horizonDays,
             hijriOffset = AppConstants.HIJRI_OFFSET,
-            hijriType = HijriCalendarType.UMALQURA
+            hijriType = HijriCalendarType.UMALQURA,
+            calendarType = settings.value.calendarType
         )
     }
 
     fun getMonthOccasions(year: Int, month: Int): List<DatedOccasion> {
-        return occasionsRepo.getOccasionsInJalaliMonth(
-            jy = year,
-            jm = month,
+        return occasionsRepo.getOccasionsInMonth(
+            calendarType = settings.value.calendarType,
+            year = year,
+            month = month,
             hijriOffset = AppConstants.HIJRI_OFFSET,
             hijriType = HijriCalendarType.UMALQURA
         )
@@ -554,8 +689,9 @@ class BanooViewModel(
     }
 
     fun setManualCoordinates(lat: Double, lon: Double) {
+        val (safeLat, safeLon) = InputSanitizer.sanitizeCoordinates(lat, lon) ?: return
         viewModelScope.launch {
-            settingsRepo.setManualLocation(lat.coerceIn(-90.0, 90.0), lon.coerceIn(-180.0, 180.0))
+            settingsRepo.setManualLocation(safeLat, safeLon)
             syncAlarmsLater()
         }
     }
@@ -564,7 +700,12 @@ class BanooViewModel(
         viewModelScope.launch {
             settingsRepo.setNotificationsEnabled(enabled)
             delay(150)
-            PrayerAlarmScheduler.syncAlarms(getApplication(), settings.value, eventsRepo.eventsFlow.value)
+            PrayerAlarmScheduler.syncAlarms(
+                getApplication(),
+                settings.value,
+                eventsRepo.eventsFlow.value,
+                countdownsRepo.countdownsFlow.value
+            )
         }
     }
 
@@ -590,8 +731,32 @@ class BanooViewModel(
         }
     }
 
-    fun setShowBottomNav(show: Boolean) {
-        viewModelScope.launch { settingsRepo.setShowBottomNav(show) }
+    fun setCalendarType(type: CalendarType) {
+        syncCursorToDate(type, _selectedJdn.value)
+        viewModelScope.launch {
+            settingsRepo.setCalendarType(type)
+            syncAlarmsLater()
+        }
+    }
+
+    fun setGregorianWeekStart(day: WeekStartDay) {
+        viewModelScope.launch { settingsRepo.setGregorianWeekStart(day) }
+    }
+
+    fun completeOnboarding(language: AppLanguage, calendarType: CalendarType) {
+        val today = CalendarMath.todayJdn()
+        _todayJdn.value = today
+        _selectedJdn.value = today
+        savedStateHandle[KEY_SELECTED_JDN] = today
+        syncCursorToDate(calendarType, today)
+        viewModelScope.launch {
+            settingsRepo.completeOnboarding(language, calendarType)
+            syncAlarmsLater()
+        }
+    }
+
+    fun markQiblaGuideSeen() {
+        viewModelScope.launch { settingsRepo.markQiblaGuideSeen() }
     }
 
     fun setSelectedThemeId(themeId: String) {
@@ -614,15 +779,123 @@ class BanooViewModel(
         viewModelScope.launch { settingsRepo.setWidgetCornerSize(cornerSize) }
     }
 
+    fun setWidgetTextScale(scale: WidgetTextScale) {
+        viewModelScope.launch { settingsRepo.setWidgetTextScale(scale) }
+    }
+
+    fun setShowCountdownInWidget(show: Boolean) {
+        viewModelScope.launch { settingsRepo.setShowCountdownInWidget(show) }
+    }
+
+    fun setAutoWeeklyBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setAutoWeeklyBackupEnabled(enabled)
+            if (enabled) {
+                withContext(Dispatchers.IO) {
+                    BackupManager.maybeRunWeeklyAutoBackup(
+                        context = getApplication(),
+                        settings = settings.value.copy(autoWeeklyBackupEnabled = true),
+                        notesMap = notesRepo.notesFlow.value,
+                        events = eventsRepo.eventsFlow.value,
+                        countdowns = countdownsRepo.countdownsFlow.value
+                    )
+                }
+            }
+        }
+    }
+
+    fun isOccasionPinned(occ: CalendarOccasion): Boolean = countdownsRepo.isOccasionPinned(occ)
+
+    fun toggleOccasionCountdown(occ: CalendarOccasion): PinCountdownResult {
+        val res = countdownsRepo.toggleOccasionPin(occ, _todayJdn.value, settings.value.language)
+        if (res != PinCountdownResult.LIMIT_REACHED) {
+            syncAlarmsLater()
+            refreshWidgetsAndOngoingNotification()
+        }
+        return res
+    }
+
+    fun addCustomCountdown(cd: PinnedCountdown): PinCountdownResult {
+        val res = countdownsRepo.addCustomCountdown(cd)
+        if (res != PinCountdownResult.LIMIT_REACHED) {
+            syncAlarmsLater()
+            refreshWidgetsAndOngoingNotification()
+        }
+        return res
+    }
+
+    fun removeCountdown(id: String) {
+        countdownsRepo.removeCountdown(id)
+        syncAlarmsLater()
+        refreshWidgetsAndOngoingNotification()
+    }
+
+    fun nearestWidgetCountdownLine(
+        userSettings: UserSettings = settings.value,
+        resolved: List<ResolvedCountdown> = resolvedCountdowns.value
+    ): String? {
+        if (!userSettings.showCountdownInWidget) return null
+        val first = resolved.firstOrNull() ?: return null
+        val rem = CountdownsRepository.formatCountdownRemaining(
+            daysRemaining = first.daysRemaining,
+            digitStyle = userSettings.digitStyle,
+            language = userSettings.language
+        )
+        return "⏳ ${first.countdown.title}: $rem"
+    }
+
+    fun exportBackupJson(): String {
+        val now = System.currentTimeMillis()
+        val json = BackupManager.buildBackupJson(
+            notesMap = notesRepo.notesFlow.value,
+            events = eventsRepo.eventsFlow.value,
+            countdowns = countdownsRepo.countdownsFlow.value,
+            settings = settings.value,
+            exportedAtMillis = now
+        )
+        viewModelScope.launch { settingsRepo.setLastBackupMillis(now) }
+        return json
+    }
+
+    fun parseAndValidateBackup(raw: String): BackupParseResult {
+        return BackupManager.parseAndVerifyBackup(raw)
+    }
+
+    fun applyBackup(payload: ParsedBackupPayload, merge: Boolean, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                BackupManager.applyBackup(
+                    payload = payload,
+                    merge = merge,
+                    db = db,
+                    settingsRepo = settingsRepo,
+                    notesRepo = notesRepo,
+                    eventsRepo = eventsRepo,
+                    countdownsRepo = countdownsRepo
+                )
+            }
+            payload.settings?.let { syncCursorToDate(it.calendarType, _selectedJdn.value) }
+            syncAlarmsLater()
+            refreshWidgetsAndOngoingNotification()
+            onDone()
+        }
+    }
+
     private fun syncAlarmsLater() {
         viewModelScope.launch {
             delay(150)
-            PrayerAlarmScheduler.syncAlarms(getApplication(), settings.value, eventsRepo.eventsFlow.value)
+            PrayerAlarmScheduler.syncAlarms(
+                getApplication(),
+                settings.value,
+                eventsRepo.eventsFlow.value,
+                countdownsRepo.countdownsFlow.value
+            )
         }
     }
 
     private fun applyDetectedCoordinates(lat: Double, lon: Double) {
-        val nearest = IranCities.findNearestCity(lat, lon)
+        val nearest = WorldCities.findNearestCity(lat, lon, context = getApplication())
+        val lang = settings.value.language
         viewModelScope.launch {
             if (nearest != null) {
                 settingsRepo.selectCity(nearest.id)
@@ -632,29 +905,27 @@ class BanooViewModel(
             syncAlarmsLater()
         }
         _locationFeedback.value = if (nearest != null) {
-            if (settings.value.language == AppLanguage.PERSIAN) {
-                "نزدیک‌ترین شهر انتخاب شد: ${nearest.nameFa}"
-            } else {
-                "Nearest city selected: ${nearest.nameEn}"
+            val cityName = nearest.localizedName(lang)
+            when (lang) {
+                AppLanguage.PERSIAN -> "نزدیک‌ترین شهر انتخاب شد: $cityName"
+                AppLanguage.ARABIC -> "تم اختيار أقرب مدينة: $cityName"
+                AppLanguage.ENGLISH -> "Nearest city selected: $cityName"
             }
         } else {
-            if (settings.value.language == AppLanguage.PERSIAN) {
-                "موقعیت مکانی ثبت شد"
-            } else {
-                "Current location saved"
-            }
+            AppStrings.forLanguage(lang).gpsAppliedSuccess
         }
     }
 
     @Suppress("MissingPermission")
     fun detectDeviceLocation() {
         val context = getApplication<Application>()
+        val lang = settings.value.language
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         if (lm == null) {
-            _locationFeedback.value = if (settings.value.language == AppLanguage.PERSIAN) {
-                "سرویس موقعیت مکانی در دسترس نیست"
-            } else {
-                "Location service unavailable"
+            _locationFeedback.value = when (lang) {
+                AppLanguage.PERSIAN -> "سرویس موقعیت مکانی در دسترس نیست"
+                AppLanguage.ARABIC -> "خدمة الموقع غير متوفرة"
+                AppLanguage.ENGLISH -> "Location service unavailable"
             }
             return
         }
@@ -688,10 +959,10 @@ class BanooViewModel(
                             if (loc != null) {
                                 applyDetectedCoordinates(loc.latitude, loc.longitude)
                             } else {
-                                _locationFeedback.value = if (settings.value.language == AppLanguage.PERSIAN) {
-                                    "مختصات دریافت نشد؛ از لیست شهرها انتخاب کنید"
-                                } else {
-                                    "Could not lock location; choose from cities"
+                                _locationFeedback.value = when (lang) {
+                                    AppLanguage.PERSIAN -> "مختصات دریافت نشد؛ از لیست شهرها انتخاب کنید"
+                                    AppLanguage.ARABIC -> "تعذر تحديد الإحداثيات؛ اختر من قائمة المدن"
+                                    AppLanguage.ENGLISH -> "Could not lock location; choose from cities"
                                 }
                             }
                         }
@@ -699,10 +970,10 @@ class BanooViewModel(
                     return
                 }
             }
-            _locationFeedback.value = if (settings.value.language == AppLanguage.PERSIAN) {
-                "موقعیت مکانی در دسترس نیست؛ از لیست شهرها انتخاب کنید"
-            } else {
-                "Location unavailable; please pick a city"
+            _locationFeedback.value = when (lang) {
+                AppLanguage.PERSIAN -> "موقعیت مکانی در دسترس نیست؛ از لیست شهرها انتخاب کنید"
+                AppLanguage.ARABIC -> "الموقع غير متاح؛ يرجى اختيار مدينة"
+                AppLanguage.ENGLISH -> "Location unavailable; please pick a city"
             }
         }
     }
@@ -712,6 +983,7 @@ class BanooViewModel(
     }
 
     companion object {
+        private const val KEY_CALENDAR_TYPE = "calendar_type"
         private const val KEY_VIEW_YEAR = "view_year"
         private const val KEY_VIEW_MONTH = "view_month"
         private const val KEY_SELECTED_JDN = "selected_jdn"

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,22 +35,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Brightness3
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -73,36 +72,41 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.calendar.CalendarSystem
+import com.example.calendar.CalendarType
 import com.example.calendar.DigitStyle
 import com.example.calendar.JalaliDate
+import com.example.data.CountdownsRepository
+import com.example.data.EventType
 import com.example.data.EventsRepository
+import com.example.data.InputSanitizer
 import com.example.data.PersonalEvent
+import com.example.data.ResolvedCountdown
 import com.example.data.UserSettings
+import com.example.i18n.AppStrings
+import com.example.prayer.DailyPrayerTimes
 import com.example.prayer.PrayerSlot
 import com.example.prayer.PrayerTimeCalculator
+import com.example.ui.CalendarDayCell
 import com.example.ui.DayDetailState
-import com.example.ui.theme.EstedadFontFamily
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.LocalTextScale
 import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.VazirmatnFontFamily
+import com.example.ui.theme.displayFontFamilyFor
+import com.example.ui.theme.fontFamilyFor
 import com.example.weather.DailyForecast
 import com.example.weather.WeatherUiState
 import kotlinx.coroutines.delay
@@ -112,74 +116,95 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private data class SummaryOccasionChip(
+    val title: String,
+    val isHoliday: Boolean
+)
+
 /**
- * Natural-height themed info panel directly below the calendar grid inside the single unified page scroll.
- * Order: City row -> 7-day weather strip -> selected-day weather summary ->
- * prayer & sun times -> official occasions -> daily note -> personal events.
+ * Compact, uncluttered Today summary card shown below the calendar grid on Tab 1 (Today):
+ * 1) Selected Full Date + City Selector chip
+ * 2) Pinned Countdown banner (when a countdown is pinned)
+ * 3) Selected day's Occasions & Personal Events (up to 3 pills + "+N more" or "No occasions")
+ * 4) Next Prayer + live countdown + 1-line weather summary -> navigates to Tab 2 (Prayer & Weather)
+ * 5) Note preview (if non-blank) + CTA button -> navigates to Tab 4 (Notes)
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DayInfoPanel(
+fun HomeSummaryCard(
     detail: DayDetailState,
-    todayJdn: Int,
     settings: UserSettings,
-    weatherState: WeatherUiState,
-    forecastMap: Map<Int, DailyForecast>,
-    noteDraft: String,
-    focusNoteNonce: Int,
+    selectedForecast: DailyForecast?,
+    nearestCountdown: ResolvedCountdown?,
     cqw: Float,
-    reduceMotion: Boolean,
-    onNoteDraftChange: (String) -> Unit,
-    onSelectWeatherDay: (Int) -> Unit,
-    onRefreshWeather: () -> Unit,
     onOpenCitySelector: () -> Unit,
-    onSaveNote: (JalaliDate, String) -> Unit,
-    onDeleteNote: (JalaliDate) -> Unit,
-    onOpenAddEvent: () -> Unit,
-    onOpenEditEvent: (PersonalEvent) -> Unit,
-    onDeleteEvent: (String) -> Unit,
-    onOpenConverter: () -> Unit,
+    onOpenPrayerWeather: () -> Unit,
     onOpenOccasions: () -> Unit,
+    onOpenNotesTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
+    val strings = remember(lang) { AppStrings.forLanguage(lang) }
     val scale = LocalTextScale.current
-    val isRtl = lang == AppLanguage.PERSIAN
+    val isRtl = lang.isRtl
+    val bodyFont = fontFamilyFor(lang)
+    val displayFont = displayFontFamilyFor(lang)
 
-    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(detail.cell.isToday) {
-        if (detail.cell.isToday) {
-            while (true) {
-                nowTick = System.currentTimeMillis()
-                delay(1_000L)
-            }
-        }
+    val cell = detail.cell
+    val selectedFullDate = remember(settings.calendarType, cell.jdn, lang) {
+        CalendarSystem.formatFullDate(settings.calendarType, cell.jdn, lang)
     }
 
-    val liveCountdown = remember(detail.cell.isToday, detail.prayerTimes, detail.tomorrowFajrMinutes, nowTick, settings.digitStyle) {
-        if (!detail.cell.isToday) {
-            null
-        } else {
-            val cal = Calendar.getInstance().apply { timeInMillis = nowTick }
+    val summaryChips = remember(cell.occasions, cell.personalEvents, settings.digitStyle, lang) {
+        val official = cell.occasions.map { occ ->
+            SummaryOccasionChip(title = occ.localizedTitle(lang), isHoliday = occ.isHoliday)
+        }
+        val personal = cell.personalEvents.map { matched ->
+            val label = EventsRepository.formatMatchedLabel(matched, settings.digitStyle, lang)
+            SummaryOccasionChip(title = "${matched.event.type.emoji} $label", isHoliday = false)
+        }
+        official + personal
+    }
+
+    var nextSlot by remember(cell.isToday, detail.prayerTimes, detail.tomorrowFajrMinutes) {
+        val cal = Calendar.getInstance()
+        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
+        mutableStateOf(
+            if (cell.isToday) {
+                PrayerTimeCalculator.nextPrayerWithSeconds(
+                    todayTimes = detail.prayerTimes,
+                    tomorrowFajrMinutes = detail.tomorrowFajrMinutes,
+                    nowSecondsOfDay = nowSec,
+                    digitStyle = settings.digitStyle
+                ).slot
+            } else {
+                PrayerSlot.FAJR
+            }
+        )
+    }
+    LaunchedEffect(cell.isToday, detail.prayerTimes, detail.tomorrowFajrMinutes) {
+        if (!cell.isToday) {
+            nextSlot = PrayerSlot.FAJR
+            return@LaunchedEffect
+        }
+        while (true) {
+            val cal = Calendar.getInstance()
             val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
                 cal.get(Calendar.MINUTE) * 60 +
                 cal.get(Calendar.SECOND)
-            PrayerTimeCalculator.nextPrayerWithSeconds(
+            val next = PrayerTimeCalculator.nextPrayerWithSeconds(
                 todayTimes = detail.prayerTimes,
                 tomorrowFajrMinutes = detail.tomorrowFajrMinutes,
                 nowSecondsOfDay = nowSec,
                 digitStyle = settings.digitStyle
             )
+            nextSlot = next.slot
+            delay(((next.secondsUntil + 1L).coerceAtLeast(1L)) * 1_000L)
         }
     }
-
-    var showDeleteNoteConfirm by remember { mutableStateOf(false) }
-    var deleteEventCandidate by remember { mutableStateOf<PersonalEvent?>(null) }
-
-    val cell = detail.cell
-    val times = detail.prayerTimes
-    val selectedForecast = forecastMap[cell.jdn]
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -190,589 +215,463 @@ fun DayInfoPanel(
                 .clip(RoundedCornerShape(20.dp))
                 .background(theme.panelBg)
                 .border(1.4.dp, theme.panelBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = (2.4f * cqw).dp, vertical = (1.8f * cqw).dp)
-                .testTag("day_info_panel")
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("home_summary_card")
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy((1.6f * cqw).dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1) Shared City Selector («تهران ▾») + quick action chips
+                // 1) Selected Full Date + City Chip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = selectedFullDate,
+                        style = TextStyle(
+                            fontFamily = displayFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = ((4.1f * cqw) * scale).coerceAtLeast(15f).sp,
+                            color = theme.textPrimary
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+
                     Row(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(14.dp))
                             .background(theme.cardBg)
                             .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
                             .clickable(onClick = onOpenCitySelector)
                             .testTag("panel_city_selector")
-                            .padding(horizontal = (2.2f * cqw).dp, vertical = (1.0f * cqw).dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.LocationOn,
-                            contentDescription = null,
+                            contentDescription = strings.changeCity,
                             tint = theme.accent,
-                            modifier = Modifier.size((4.0f * cqw).dp.coerceIn(15.dp, 20.dp))
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width((0.8f * cqw).dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${settings.activeLocationLabel()} ▾",
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = ((3.8f * cqw) * scale).coerceAtLeast(13f).sp,
+                                fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
                                 color = theme.textPrimary
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
 
+                // 2) Compact Pinned Countdown Banner (only when a countdown is pinned)
+                if (nearestCountdown != null) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy((1.2f * cqw).dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(theme.cardBg)
+                            .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenOccasions)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("panel_countdown_summary"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        MiniThemedActionChip(
-                            label = if (isRtl) "مبدل" else "Convert",
-                            cqw = cqw,
-                            scale = scale,
-                            tag = "panel_open_converter",
-                            onClick = onOpenConverter
-                        )
-                        MiniThemedActionChip(
-                            label = if (isRtl) "مناسبت‌ها" else "Occasions",
-                            cqw = cqw,
-                            scale = scale,
-                            tag = "panel_open_occasions",
-                            onClick = onOpenOccasions
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.HourglassTop,
+                                contentDescription = null,
+                                tint = theme.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = nearestCountdown.countdown.title,
+                                style = TextStyle(
+                                    fontFamily = bodyFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13.5f).sp,
+                                    color = theme.textPrimary
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = CountdownsRepository.formatCountdownRemaining(
+                                nearestCountdown.daysRemaining,
+                                settings.digitStyle,
+                                lang
+                            ),
+                            style = TextStyle(
+                                fontFamily = bodyFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                fontFeatureSettings = "tnum",
+                                color = theme.accent
+                            ),
+                            maxLines = 1
                         )
                     }
                 }
 
-                if (weatherState is WeatherUiState.Ready && weatherState.snapshot.isFromCacheFallback) {
-                    val timeLabel = formatUpdatedTime(weatherState.snapshot.updatedAtMillis, settings.digitStyle)
-                    Text(
-                        text = if (isRtl) "آخرین به‌روزرسانی هواشناسی: $timeLabel" else "Weather updated: $timeLabel",
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontSize = ((3.4f * cqw) * scale).coerceAtLeast(12f).sp,
-                            color = theme.textMuted
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // 2) 7-Day Weather Strip
-                WeatherForecastStrip(
-                    weatherState = weatherState,
-                    todayJdn = todayJdn,
-                    selectedJdn = cell.jdn,
-                    digitStyle = settings.digitStyle,
-                    language = lang,
-                    cqw = cqw,
-                    scale = scale,
-                    reduceMotion = reduceMotion,
-                    onSelectDay = onSelectWeatherDay,
-                    onRetry = onRefreshWeather
-                )
-
-                // 3) Selected Day Weather Summary
-                if (selectedForecast != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(theme.cardBg)
-                            .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = (2.2f * cqw).dp, vertical = (1.1f * cqw).dp)
-                            .testTag("selected_day_weather_summary"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RoyalWeatherIcon(
-                                kind = selectedForecast.kind,
-                                outlineColor = theme.textPrimary,
-                                modifier = Modifier.size((7.2f * cqw).dp.coerceIn(26.dp, 36.dp))
-                            )
-                            Spacer(modifier = Modifier.width((1.4f * cqw).dp))
+                // 3) Occasions & Personal Events summary (max 3 chips + "+N more" or "No occasions")
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenOccasions)
+                        .testTag("home_occasions_summary"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (summaryChips.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(theme.cardBg)
+                                .border(1.dp, theme.panelBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
                             Text(
-                                text = selectedForecast.kind.label(lang),
+                                text = strings.noOccasionsShort,
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = ((3.8f * cqw) * scale).coerceAtLeast(13f).sp,
-                                    color = theme.textPrimary
+                                    fontFamily = bodyFont,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    color = theme.textMuted
                                 ),
                                 maxLines = 1
                             )
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy((1.5f * cqw).dp)
-                        ) {
-                            if (selectedForecast.precipProbability > 20) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.WaterDrop,
-                                        contentDescription = null,
-                                        tint = theme.accent,
-                                        modifier = Modifier.size((3.8f * cqw).dp.coerceIn(14.dp, 18.dp))
-                                    )
-                                    Text(
-                                        text = "${CalendarMath.formatInt(selectedForecast.precipProbability, settings.digitStyle)}${if (isRtl) "٪" else "%"}",
-                                        style = TextStyle(
-                                            fontFamily = VazirmatnFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
-                                            fontFeatureSettings = "tnum",
-                                            color = theme.accent
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(
-                                    text = formatTempPair(selectedForecast.maxTempC, selectedForecast.minTempC, settings.digitStyle),
-                                    style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = ((3.8f * cqw) * scale).coerceAtLeast(13f).sp,
-                                        fontFeatureSettings = "tnum",
-                                        color = theme.textPrimary
-                                    ),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 4) Prayer & sun times
-                Column(verticalArrangement = Arrangement.spacedBy((1.0f * cqw).dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isRtl) "اوقات شرعی" else "Prayer & Sun Times",
-                            style = TextStyle(
-                                fontFamily = EstedadFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = ((3.9f * cqw) * scale).coerceAtLeast(14f).sp,
-                                color = theme.textPrimary
-                            )
-                        )
-                        if (liveCountdown != null) {
-                            val hms = PrayerTimeCalculator.formatCountdownHMS(
-                                liveCountdown.secondsUntil,
-                                settings.digitStyle
-                            )
-                            val slotName = PrayerTimeCalculator.slotLabel(liveCountdown.slot, lang)
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(theme.accentSoft)
-                                    .border(1.dp, theme.accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                                    .padding(horizontal = (2.0f * cqw).dp, vertical = (0.55f * cqw).dp)
-                                    .testTag("live_prayer_countdown")
-                            ) {
-                                Text(
-                                    text = if (isRtl) "$hms تا $slotName" else "$hms until $slotName",
-                                    style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
-                                        fontFeatureSettings = "tnum",
-                                        color = theme.textPrimary
-                                    ),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    val slots = listOf(
-                        PrayerSlot.FAJR to Icons.Outlined.Brightness3,
-                        PrayerSlot.SUNRISE to Icons.Outlined.WbTwilight,
-                        PrayerSlot.DHUHR to Icons.Outlined.WbSunny,
-                        PrayerSlot.SUNSET to Icons.Outlined.WbTwilight,
-                        PrayerSlot.MAGHRIB to Icons.Outlined.NightsStay,
-                        PrayerSlot.MIDNIGHT to Icons.Outlined.AutoAwesome
-                    )
-
-                    slots.chunked(2).forEach { rowSlots ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy((1.2f * cqw).dp)
-                        ) {
-                            rowSlots.forEach { (slot, icon) ->
-                                val isUpcoming = liveCountdown?.slot == slot
-                                CompactPrayerChip(
-                                    icon = icon,
-                                    label = PrayerTimeCalculator.slotLabel(slot, lang),
-                                    time = PrayerTimeCalculator.formatTime24h(
-                                        times.minutesFor(slot),
-                                        settings.digitStyle
-                                    ),
-                                    isHighlighted = isUpcoming,
-                                    cqw = cqw,
-                                    scale = scale,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = if (isRtl) {
-                            "تاریخ‌های قمری ممکن است یک روز با رؤیت هلال تفاوت داشته باشند."
-                        } else {
-                            "Hijri dates may differ by one day depending on moon sighting."
-                        },
-                        style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = ((3.1f * cqw) * scale).coerceAtLeast(11f).sp,
-                            color = theme.textMuted
-                        ),
-                        modifier = Modifier
-                            .padding(top = (0.3f * cqw).dp)
-                            .testTag("hijri_sighting_disclaimer")
-                    )
-                }
-
-                // 5) Official Occasions for selected day
-                if (cell.occasions.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenOccasions),
-                        horizontalArrangement = Arrangement.spacedBy((1.2f * cqw).dp),
-                        verticalArrangement = Arrangement.spacedBy((0.9f * cqw).dp)
-                    ) {
-                        cell.occasions.forEach { occ ->
+                    } else {
+                        val visible = summaryChips.take(3)
+                        val extraCount = summaryChips.size - visible.size
+                        visible.forEach { chip ->
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (occ.isHoliday) theme.holidaySoft else theme.cardBg
-                                    )
+                                    .background(if (chip.isHoliday) theme.holidaySoft else theme.cardBg)
                                     .border(
                                         1.dp,
-                                        if (occ.isHoliday) theme.holiday.copy(alpha = 0.5f) else theme.panelBorder,
+                                        if (chip.isHoliday) theme.holiday.copy(alpha = 0.5f) else theme.panelBorder,
                                         RoundedCornerShape(12.dp)
                                     )
-                                    .padding(horizontal = (2.0f * cqw).dp, vertical = (0.8f * cqw).dp),
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (occ.isHoliday) {
+                                if (chip.isHoliday) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(theme.holiday)
-                                            .padding(horizontal = (1.4f * cqw).dp, vertical = 2.dp)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = if (isRtl) "تعطیل" else "Holiday",
+                                            text = strings.holidayBadge,
                                             style = TextStyle(
-                                                fontFamily = VazirmatnFontFamily,
+                                                fontFamily = bodyFont,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = ((3.4f * cqw) * scale).coerceAtLeast(12f).sp,
+                                                fontSize = ((3.4f * cqw) * scale).coerceAtLeast(13f).sp,
                                                 color = Color.White
                                             )
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width((1.2f * cqw).dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                 }
                                 Text(
-                                    text = occ.localizedTitle(lang),
+                                    text = chip.title,
                                     style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
+                                        fontFamily = bodyFont,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = ((3.8f * cqw) * scale).coerceAtLeast(13f).sp,
-                                        color = if (occ.isHoliday) theme.holiday else theme.textPrimary
+                                        fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13f).sp,
+                                        color = if (chip.isHoliday) theme.holiday else theme.textPrimary
                                     ),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+                        if (extraCount > 0) {
+                            val extraFormatted = CalendarMath.formatInt(extraCount, settings.digitStyle)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(theme.accentSoft)
+                                    .border(1.dp, theme.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = strings.todayOccasionsMore(extraCount).let { raw ->
+                                        raw.replace(extraCount.toString(), extraFormatted)
+                                    },
+                                    style = TextStyle(
+                                        fontFamily = bodyFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                        color = theme.accent
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
 
-                // 6) Daily personal note
-                DailyNoteEditor(
-                    date = cell.jalali,
-                    persistedNote = detail.noteText,
-                    draft = noteDraft,
-                    focusRequestNonce = focusNoteNonce,
-                    cqw = cqw,
-                    scale = scale,
-                    language = lang,
-                    reduceMotion = reduceMotion,
-                    onDraftChange = onNoteDraftChange,
-                    onSaveNote = onSaveNote,
-                    onRequestDelete = { showDeleteNoteConfirm = true },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // 7) Personal Events
+                // 4) Next Prayer + 1-line Weather Summary -> opens Tab 2 (Prayer & Weather)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
                         .background(theme.cardBg)
-                        .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = (2.2f * cqw).dp, vertical = (1.4f * cqw).dp),
-                    verticalArrangement = Arrangement.spacedBy((1.0f * cqw).dp)
+                        .border(1.2.dp, theme.panelBorder, RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenPrayerWeather)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("home_prayer_weather_summary"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
-                                imageVector = Icons.Outlined.EventAvailable,
+                                imageVector = if (nextSlot == PrayerSlot.FAJR || nextSlot == PrayerSlot.MAGHRIB || nextSlot == PrayerSlot.MIDNIGHT) {
+                                    Icons.Outlined.NightsStay
+                                } else {
+                                    Icons.Outlined.WbSunny
+                                },
                                 contentDescription = null,
                                 tint = theme.accent,
-                                modifier = Modifier.size((4.2f * cqw).dp.coerceIn(16.dp, 22.dp))
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width((0.9f * cqw).dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val slotLabel = PrayerTimeCalculator.slotLabel(nextSlot, lang)
+                            val slotTime = PrayerTimeCalculator.formatTime24h(
+                                detail.prayerTimes.minutesFor(nextSlot),
+                                settings.digitStyle
+                            )
                             Text(
-                                text = if (isRtl) "رویدادهای شخصی" else "Personal Events",
+                                text = "$slotLabel · $slotTime",
                                 style = TextStyle(
-                                    fontFamily = EstedadFontFamily,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = ((3.9f * cqw) * scale).coerceAtLeast(14f).sp,
+                                    fontFamily = bodyFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = ((3.8f * cqw) * scale).coerceAtLeast(14f).sp,
+                                    fontFeatureSettings = "tnum",
                                     color = theme.textPrimary
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (cell.isToday) {
+                            IsolatedPrayerCountdownBadge(
+                                prayerTimes = detail.prayerTimes,
+                                tomorrowFajrMinutes = detail.tomorrowFajrMinutes,
+                                digitStyle = settings.digitStyle,
+                                language = lang,
+                                cqw = cqw,
+                                scale = scale
+                            )
+                        } else {
+                            val dhuhrTime = PrayerTimeCalculator.formatTime24h(
+                                detail.prayerTimes.minutesFor(PrayerSlot.DHUHR),
+                                settings.digitStyle
+                            )
+                            Text(
+                                text = "${PrayerTimeCalculator.slotLabel(PrayerSlot.DHUHR, lang)} · $dhuhrTime",
+                                style = TextStyle(
+                                    fontFamily = bodyFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = theme.textMuted
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selectedForecast != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                RoyalWeatherIcon(
+                                    kind = selectedForecast.kind,
+                                    outlineColor = theme.textPrimary,
+                                    modifier = Modifier.size(24.dp)
                                 )
+                                Text(
+                                    text = selectedForecast.kind.label(lang),
+                                    style = TextStyle(
+                                        fontFamily = bodyFont,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                        color = theme.textMuted
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = formatTempPair(
+                                            selectedForecast.maxTempC,
+                                            selectedForecast.minTempC,
+                                            settings.digitStyle
+                                        ),
+                                        style = TextStyle(
+                                            fontFamily = bodyFont,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13.5f).sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = theme.textPrimary
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = strings.openPrayerWeather,
+                                style = TextStyle(
+                                    fontFamily = bodyFont,
+                                    fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    color = theme.textMuted
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         Row(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(theme.buttonBg)
-                                .clickable(onClick = onOpenAddEvent)
-                                .testTag("add_personal_event_button")
-                                .padding(horizontal = (2.4f * cqw).dp, vertical = (1.0f * cqw).dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(theme.accentSoft)
+                                .clickable(onClick = onOpenPrayerWeather)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("open_prayer_weather_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = theme.buttonText,
-                                modifier = Modifier.size((4.0f * cqw).dp.coerceIn(15.dp, 20.dp))
-                            )
-                            Spacer(modifier = Modifier.width((0.6f * cqw).dp))
                             Text(
-                                text = if (isRtl) "افزودن رویداد" else "Add Event",
+                                text = strings.navPrayerWeather,
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
-                                    color = theme.buttonText
-                                )
+                                    fontFamily = bodyFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = ((3.4f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    color = theme.accent
+                                ),
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = if (isRtl) {
+                                    Icons.AutoMirrored.Outlined.KeyboardArrowLeft
+                                } else {
+                                    Icons.AutoMirrored.Outlined.KeyboardArrowRight
+                                },
+                                contentDescription = strings.openPrayerWeather,
+                                tint = theme.accent,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
+                }
 
-                    if (cell.personalEvents.isEmpty()) {
-                        Text(
-                            text = if (isRtl) {
-                                "برای این روز تولد، سالگرد یا یادآوری ثبت نشده است."
-                            } else {
-                                "No birthdays, anniversaries, or reminders for this day."
-                            },
-                            style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
-                                fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
-                                color = theme.textMuted
-                            )
+                // 5) Concise Note Preview (if any) + "Add note or event" CTA -> opens Tab 4 (Notes)
+                if (detail.noteText.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(theme.cardBg)
+                            .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenNotesTab)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("home_note_preview"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.EditNote,
+                            contentDescription = strings.dailyNoteTitle,
+                            tint = theme.accent,
+                            modifier = Modifier.size(18.dp)
                         )
-                    } else {
-                        cell.personalEvents.forEach { matched ->
-                            val ev = matched.event
-                            val label = EventsRepository.formatMatchedLabel(matched, settings.digitStyle, lang)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(theme.surfaceSoft)
-                                    .border(1.dp, theme.panelBorder, RoundedCornerShape(12.dp))
-                                    .padding(horizontal = (2.0f * cqw).dp, vertical = (1.0f * cqw).dp)
-                                    .testTag("day_personal_event_${ev.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = ev.type.emoji,
-                                    fontSize = ((4.6f * cqw) * scale).coerceAtLeast(18f).sp,
-                                    modifier = Modifier.padding(end = (1.2f * cqw).dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = label,
-                                        style = TextStyle(
-                                            fontFamily = VazirmatnFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = ((3.9f * cqw) * scale).coerceAtLeast(13f).sp,
-                                            color = theme.textPrimary
-                                        )
-                                    )
-                                    val metaParts = buildList {
-                                        if (!ev.time.isNullOrBlank()) {
-                                            add("⏰ ${CalendarMath.formatDigits(ev.time, settings.digitStyle)}")
-                                        }
-                                        if (ev.note.isNotBlank()) {
-                                            add(ev.note)
-                                        }
-                                    }
-                                    if (metaParts.isNotEmpty()) {
-                                        Text(
-                                            text = metaParts.joinToString(" · "),
-                                            style = TextStyle(
-                                                fontFamily = VazirmatnFontFamily,
-                                                fontSize = ((3.5f * cqw) * scale).coerceAtLeast(12f).sp,
-                                                color = theme.textMuted
-                                            ),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onOpenEditEvent(ev) }
-                                        .testTag("panel_edit_event_${ev.id}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = if (isRtl) "ویرایش رویداد" else "Edit Event",
-                                        tint = theme.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .clickable { deleteEventCandidate = ev }
-                                        .testTag("panel_delete_event_${ev.id}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = if (isRtl) "حذف رویداد" else "Delete Event",
-                                        tint = theme.holiday,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = detail.noteText.trim(),
+                            style = TextStyle(
+                                fontFamily = bodyFont,
+                                fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13.5f).sp,
+                                color = theme.textPrimary
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-            }
-        }
-    }
 
-    if (showDeleteNoteConfirm) {
-        Dialog(onDismissRequest = { showDeleteNoteConfirm = false }) {
-            ThemedCard {
-                Text(
-                    text = if (isRtl) "حذف یادداشت" else "Delete Note",
-                    fontFamily = EstedadFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 19.sp,
-                    color = theme.textPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (isRtl) "آیا از حذف یادداشت این روز مطمئن هستید؟" else "Delete this day's note?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = theme.textMuted,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(14.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(theme.surfaceSoft)
+                        .border(1.2.dp, theme.accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenNotesTab)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("home_add_note_event_cta"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    RoyalPillButton(
-                        text = if (isRtl) "انصراف" else "Cancel",
-                        selected = false,
-                        onClick = { showDeleteNoteConfirm = false },
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(18.dp)
                     )
-                    RoyalPillButton(
-                        text = if (isRtl) "حذف" else "Delete",
-                        selected = true,
-                        onClick = {
-                            onDeleteNote(detail.cell.jalali)
-                            onNoteDraftChange("")
-                            showDeleteNoteConfirm = false
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "confirm_delete_note"
-                    )
-                }
-            }
-        }
-    }
-
-    deleteEventCandidate?.let { ev ->
-        Dialog(onDismissRequest = { deleteEventCandidate = null }) {
-            ThemedCard {
-                Text(
-                    text = if (isRtl) "حذف رویداد" else "Delete Event",
-                    fontFamily = EstedadFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 19.sp,
-                    color = theme.textPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (isRtl) "آیا از حذف «${ev.title}» مطمئن هستید؟" else "Delete \"${ev.title}\"?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = theme.textMuted,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    RoyalPillButton(
-                        text = if (isRtl) "انصراف" else "Cancel",
-                        selected = false,
-                        onClick = { deleteEventCandidate = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    RoyalPillButton(
-                        text = if (isRtl) "حذف" else "Delete",
-                        selected = true,
-                        onClick = {
-                            onDeleteEvent(ev.id)
-                            deleteEventCandidate = null
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "confirm_delete_panel_event"
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.addNoteOrEventCta,
+                        style = TextStyle(
+                            fontFamily = bodyFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = ((3.8f * cqw) * scale).coerceAtLeast(14f).sp,
+                            color = theme.accent
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -781,8 +680,211 @@ fun DayInfoPanel(
 }
 
 @Composable
-private fun WeatherForecastStrip(
+internal fun PersonalEventsSection(
+    cell: CalendarDayCell,
+    settings: UserSettings,
+    cqw: Float,
+    scale: Float,
+    onOpenAddEvent: () -> Unit,
+    onOpenEditEvent: (PersonalEvent) -> Unit,
+    onRequestDeleteEvent: (PersonalEvent) -> Unit,
+    onOpenCardMaker: (EventType, String, String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalMahnegarTheme.current
+    val lang = settings.language
+    val strings = AppStrings.forLanguage(lang)
+    val displayFont = displayFontFamilyFor(lang)
+    val bodyFont = fontFamilyFor(lang)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(theme.cardBg)
+            .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = (2.2f * cqw).dp, vertical = (1.4f * cqw).dp),
+        verticalArrangement = Arrangement.spacedBy((1.0f * cqw).dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.EventAvailable,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size((4.2f * cqw).dp.coerceIn(16.dp, 22.dp))
+                )
+                Spacer(modifier = Modifier.width((0.9f * cqw).dp))
+                Text(
+                    text = strings.personalEventsTitle,
+                    style = TextStyle(
+                        fontFamily = displayFont,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = ((3.9f * cqw) * scale).coerceAtLeast(14f).sp,
+                        color = theme.textPrimary
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(theme.buttonBg)
+                    .clickable(onClick = onOpenAddEvent)
+                    .testTag("add_personal_event_button")
+                    .padding(horizontal = (2.4f * cqw).dp, vertical = (1.0f * cqw).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                    tint = theme.buttonText,
+                    modifier = Modifier.size((4.0f * cqw).dp.coerceIn(15.dp, 20.dp))
+                )
+                Spacer(modifier = Modifier.width((0.6f * cqw).dp))
+                Text(
+                    text = strings.addEventShort,
+                    style = TextStyle(
+                        fontFamily = bodyFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                        color = theme.buttonText
+                    )
+                )
+            }
+        }
+
+        if (cell.personalEvents.isEmpty()) {
+            Text(
+                text = when (lang) {
+                    AppLanguage.PERSIAN -> "برای این روز تولد، سالگرد یا یادآوری ثبت نشده است."
+                    AppLanguage.ARABIC -> "لا توجد أعياد ميلاد أو ذكريات أو تذكيرات مسجلة لهذا اليوم."
+                    AppLanguage.ENGLISH -> "No birthdays, anniversaries, or reminders for this day."
+                },
+                style = TextStyle(
+                    fontFamily = bodyFont,
+                    fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
+                    color = theme.textMuted
+                )
+            )
+        } else {
+            cell.personalEvents.forEach { matched ->
+                val ev = matched.event
+                val label = EventsRepository.formatMatchedLabel(matched, settings.digitStyle, lang)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(theme.surfaceSoft)
+                        .border(1.dp, theme.panelBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = (2.0f * cqw).dp, vertical = (1.0f * cqw).dp)
+                        .testTag("day_personal_event_${ev.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = ev.type.emoji,
+                        fontSize = ((4.6f * cqw) * scale).coerceAtLeast(18f).sp,
+                        modifier = Modifier.padding(end = (1.2f * cqw).dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = TextStyle(
+                                fontFamily = bodyFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = ((3.9f * cqw) * scale).coerceAtLeast(13.5f).sp,
+                                color = theme.textPrimary
+                            )
+                        )
+                        val metaParts = buildList {
+                            if (!ev.time.isNullOrBlank()) {
+                                add("⏰ ${CalendarMath.formatDigits(ev.time, settings.digitStyle)}")
+                            }
+                            if (ev.note.isNotBlank()) {
+                                add(ev.note)
+                            }
+                        }
+                        if (metaParts.isNotEmpty()) {
+                            Text(
+                                text = metaParts.joinToString(" · "),
+                                style = TextStyle(
+                                    fontFamily = bodyFont,
+                                    fontSize = ((3.5f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    color = theme.textMuted
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (ev.type == EventType.BIRTHDAY || ev.type == EventType.WEDDING || ev.type == EventType.ANNIVERSARY) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    val dateTxt = CalendarSystem.formatCompactDate(settings.calendarType, cell.jdn, lang)
+                                    onOpenCardMaker(ev.type, ev.title, dateTxt)
+                                }
+                                .testTag("panel_card_event_${ev.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CardGiftcard,
+                                contentDescription = strings.greetingCardLabel,
+                                tint = theme.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable { onOpenEditEvent(ev) }
+                            .testTag("panel_edit_event_${ev.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = strings.edit,
+                            tint = theme.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable { onRequestDeleteEvent(ev) }
+                            .testTag("panel_delete_event_${ev.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.delete,
+                            tint = theme.holiday,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WeatherForecastStrip(
     weatherState: WeatherUiState,
+    calendarType: CalendarType,
     todayJdn: Int,
     selectedJdn: Int,
     digitStyle: DigitStyle,
@@ -794,6 +896,8 @@ private fun WeatherForecastStrip(
     onRetry: () -> Unit
 ) {
     val theme = LocalMahnegarTheme.current
+    val strings = AppStrings.forLanguage(language)
+    val bodyFont = fontFamilyFor(language)
     when (weatherState) {
         is WeatherUiState.Loading -> {
             val shimmerAlpha = if (reduceMotion) 0.55f else {
@@ -820,7 +924,7 @@ private fun WeatherForecastStrip(
                     Box(
                         modifier = Modifier
                             .width(cardW)
-                            .height((22.0f * cqw).dp.coerceIn(82.dp, 112.dp))
+                            .heightIn(min = (22.0f * cqw).dp.coerceIn(82.dp, 112.dp))
                             .alpha(shimmerAlpha)
                             .clip(RoundedCornerShape(14.dp))
                             .background(theme.cardBg)
@@ -843,9 +947,9 @@ private fun WeatherForecastStrip(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (language == AppLanguage.PERSIAN) weatherState.messageFa else weatherState.messageEn,
+                    text = weatherState.localizedMessage(language),
                     style = TextStyle(
-                        fontFamily = VazirmatnFontFamily,
+                        fontFamily = bodyFont,
                         fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
                         color = theme.textMuted
                     ),
@@ -873,9 +977,9 @@ private fun WeatherForecastStrip(
                     )
                     Spacer(modifier = Modifier.width((0.6f * cqw).dp))
                     Text(
-                        text = if (language == AppLanguage.PERSIAN) "تلاش مجدد" else "Retry",
+                        text = strings.retry,
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
+                            fontFamily = bodyFont,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
                             color = theme.accent
@@ -897,10 +1001,12 @@ private fun WeatherForecastStrip(
                 items(weatherState.snapshot.days, key = { it.jdn }) { day ->
                     val isToday = day.jdn == todayJdn
                     val isSelected = day.jdn == selectedJdn
-                    val weekdayName = if (language == AppLanguage.PERSIAN) {
-                        CalendarMath.weekdaysFaFull[day.dayOfWeek]
+                    val calDay = CalendarSystem.dayOfMonthForJdn(calendarType, day.jdn)
+                    val isWeekend = CalendarSystem.isWeekend(calendarType, day.dayOfWeek)
+                    val weekdayName = if (language.isRtl) {
+                        CalendarMath.weekdaysFull(language)[day.dayOfWeek]
                     } else {
-                        CalendarMath.weekdaysEnShort[day.dayOfWeek]
+                        CalendarMath.weekdaysShort(language)[day.dayOfWeek]
                     }
 
                     val bgColor = when {
@@ -922,7 +1028,7 @@ private fun WeatherForecastStrip(
                             .background(bgColor)
                             .border(borderWidth, borderColor, RoundedCornerShape(16.dp))
                             .clickable { onSelectDay(day.jdn) }
-                            .testTag("weather_day_${day.jalali.day}")
+                            .testTag("weather_day_$calDay")
                             .padding(horizontal = (1.0f * cqw).dp, vertical = (1.2f * cqw).dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -933,19 +1039,19 @@ private fun WeatherForecastStrip(
                             Text(
                                 text = weekdayName,
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
+                                    fontFamily = bodyFont,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = ((3.4f * cqw) * scale).coerceAtLeast(12f).sp,
-                                    color = if (day.dayOfWeek == 6) theme.fridayColor else theme.textPrimary
+                                    fontSize = ((3.4f * cqw) * scale).coerceAtLeast(13f).sp,
+                                    color = if (isWeekend) theme.fridayColor else theme.textPrimary
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
 
                             Text(
-                                text = CalendarMath.formatInt(day.jalali.day, digitStyle),
+                                text = CalendarMath.formatInt(calDay, digitStyle),
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
+                                    fontFamily = bodyFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = ((3.8f * cqw) * scale).coerceAtLeast(13f).sp,
                                     fontFeatureSettings = "tnum",
@@ -965,7 +1071,7 @@ private fun WeatherForecastStrip(
                                 Text(
                                     text = formatTempPair(day.maxTempC, day.minTempC, digitStyle),
                                     style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
+                                        fontFamily = bodyFont,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13f).sp,
                                         fontFeatureSettings = "tnum",
@@ -988,11 +1094,11 @@ private fun WeatherForecastStrip(
                                         modifier = Modifier.size((3.0f * cqw).dp.coerceIn(11.dp, 14.dp))
                                     )
                                     Text(
-                                        text = "${CalendarMath.formatInt(day.precipProbability, digitStyle)}${if (language == AppLanguage.PERSIAN) "٪" else "%"}",
+                                        text = "${CalendarMath.formatInt(day.precipProbability, digitStyle)}${if (language.isRtl) "٪" else "%"}",
                                         style = TextStyle(
-                                            fontFamily = VazirmatnFontFamily,
+                                            fontFamily = bodyFont,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = ((3.3f * cqw) * scale).coerceAtLeast(12f).sp,
+                                            fontSize = ((3.3f * cqw) * scale).coerceAtLeast(13f).sp,
                                             color = theme.accent
                                         ),
                                         maxLines = 1
@@ -1007,84 +1113,21 @@ private fun WeatherForecastStrip(
     }
 }
 
-private fun formatTempPair(maxC: Int, minC: Int, digitStyle: DigitStyle): String {
+internal fun formatTempPair(maxC: Int, minC: Int, digitStyle: DigitStyle): String {
     val maxStr = if (maxC < 0) "−${CalendarMath.formatInt(-maxC, digitStyle)}" else CalendarMath.formatInt(maxC, digitStyle)
     val minStr = if (minC < 0) "−${CalendarMath.formatInt(-minC, digitStyle)}" else CalendarMath.formatInt(minC, digitStyle)
     return "$maxStr°/$minStr°"
 }
 
-private fun formatUpdatedTime(updatedMillis: Long, digitStyle: DigitStyle): String {
+internal fun formatUpdatedTime(updatedMillis: Long, digitStyle: DigitStyle): String {
     if (updatedMillis <= 0L) return ""
     val fmt = SimpleDateFormat("HH:mm", Locale.US)
     return CalendarMath.formatDigits(fmt.format(Date(updatedMillis)), digitStyle)
 }
 
-@Composable
-private fun CompactPrayerChip(
-    icon: ImageVector,
-    label: String,
-    time: String,
-    isHighlighted: Boolean,
-    cqw: Float,
-    scale: Float,
-    modifier: Modifier = Modifier
-) {
-    val theme = LocalMahnegarTheme.current
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isHighlighted) theme.accentSoft else theme.cardBg)
-            .border(
-                width = if (isHighlighted) 1.5.dp else 1.dp,
-                color = if (isHighlighted) theme.accent else theme.panelBorder,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = (2.0f * cqw).dp, vertical = (1.1f * cqw).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f, fill = false)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (isHighlighted) theme.accent else theme.textMuted,
-                modifier = Modifier.size((4.0f * cqw).dp.coerceIn(15.dp, 20.dp))
-            )
-            Spacer(modifier = Modifier.width((0.9f * cqw).dp))
-            Text(
-                text = label,
-                style = TextStyle(
-                    fontFamily = VazirmatnFontFamily,
-                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = ((3.7f * cqw) * scale).coerceAtLeast(13f).sp,
-                    color = theme.textPrimary
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width((0.8f * cqw).dp))
-        Text(
-            text = time,
-            style = TextStyle(
-                fontFamily = VazirmatnFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = ((4.4f * cqw) * scale).coerceAtLeast(15f).sp,
-                fontFeatureSettings = "tnum",
-                color = if (isHighlighted) theme.accent else theme.textPrimary
-            ),
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DailyNoteEditor(
+internal fun DailyNoteEditor(
     date: JalaliDate,
     persistedNote: String,
     draft: String,
@@ -1099,7 +1142,9 @@ private fun DailyNoteEditor(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMahnegarTheme.current
-    val isRtl = language == AppLanguage.PERSIAN
+    val strings = AppStrings.forLanguage(language)
+    val displayFont = displayFontFamilyFor(language)
+    val bodyFont = fontFamilyFor(language)
     var showSavedBadge by remember(date) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -1146,39 +1191,14 @@ private fun DailyNoteEditor(
                 )
                 Spacer(modifier = Modifier.width((0.9f * cqw).dp))
                 Text(
-                    text = if (isRtl) "یادداشت روزانه" else "Daily Note",
+                    text = strings.dailyNoteTitle,
                     style = TextStyle(
-                        fontFamily = EstedadFontFamily,
+                        fontFamily = displayFont,
                         fontWeight = FontWeight.Medium,
                         fontSize = ((3.9f * cqw) * scale).coerceAtLeast(14f).sp,
                         color = theme.textPrimary
                     )
                 )
-                Spacer(modifier = Modifier.width((1.4f * cqw).dp))
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(theme.surfaceSoft)
-                        .border(1.dp, theme.panelBorder, CircleShape)
-                        .clickable {
-                            focusRequester.requestFocus()
-                            keyboardController?.show()
-                            coroutineScope.launch {
-                                delay(120L)
-                                bringIntoViewRequester.bringIntoView()
-                            }
-                        }
-                        .testTag("focus_note_plus_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = if (isRtl) "نوشتن یادداشت" else "Focus note",
-                        tint = theme.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             Row(
@@ -1191,9 +1211,9 @@ private fun DailyNoteEditor(
                     exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(450))
                 ) {
                     Text(
-                        text = if (isRtl) "ذخیره شد ✓" else "Saved ✓",
+                        text = strings.savedBadge,
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
+                            fontFamily = bodyFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
                             color = SuccessMint
@@ -1228,9 +1248,9 @@ private fun DailyNoteEditor(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isRtl) "ذخیره" else "Save",
+                        text = strings.save,
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
+                            fontFamily = bodyFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
                             color = if (hasChanges) theme.buttonText else theme.textMuted
@@ -1250,7 +1270,7 @@ private fun DailyNoteEditor(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = if (isRtl) "حذف یادداشت" else "Delete note",
+                            contentDescription = strings.deleteNoteDesc,
                             tint = theme.holiday,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1281,9 +1301,9 @@ private fun DailyNoteEditor(
         ) {
             if (draft.isEmpty()) {
                 Text(
-                    text = if (isRtl) "برای این روز یادداشتی بنویس…" else "Write a note for this day…",
+                    text = strings.writeNoteHint,
                     style = TextStyle(
-                        fontFamily = VazirmatnFontFamily,
+                        fontFamily = bodyFont,
                         fontSize = noteFontSizeSp.sp,
                         lineHeight = (noteFontSizeSp * 1.6f).sp,
                         color = theme.textMuted.copy(alpha = 0.72f)
@@ -1292,9 +1312,14 @@ private fun DailyNoteEditor(
             }
             BasicTextField(
                 value = draft,
-                onValueChange = onDraftChange,
+                onValueChange = { raw ->
+                    val cleaned = InputSanitizer
+                        .stripUnsafeControlChars(raw, preserveNewlines = true)
+                        .take(InputSanitizer.MAX_NOTE_LENGTH)
+                    onDraftChange(cleaned)
+                },
                 textStyle = TextStyle(
-                    fontFamily = VazirmatnFontFamily,
+                    fontFamily = bodyFont,
                     fontSize = noteFontSizeSp.sp,
                     lineHeight = (noteFontSizeSp * 1.6f).sp,
                     color = theme.textPrimary
@@ -1319,35 +1344,56 @@ private fun DailyNoteEditor(
 }
 
 @Composable
-private fun MiniThemedActionChip(
-    label: String,
+internal fun IsolatedPrayerCountdownBadge(
+    prayerTimes: DailyPrayerTimes,
+    tomorrowFajrMinutes: Double,
+    digitStyle: DigitStyle,
+    language: AppLanguage,
     cqw: Float,
-    scale: Float,
-    tag: String,
-    onClick: () -> Unit
+    scale: Float
 ) {
     val theme = LocalMahnegarTheme.current
+    val strings = AppStrings.forLanguage(language)
+    val bodyFont = fontFamilyFor(language)
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(prayerTimes, tomorrowFajrMinutes) {
+        while (true) {
+            nowTick = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    val liveCountdown = remember(prayerTimes, tomorrowFajrMinutes, nowTick, digitStyle) {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowTick }
+        val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
+        PrayerTimeCalculator.nextPrayerWithSeconds(
+            todayTimes = prayerTimes,
+            tomorrowFajrMinutes = tomorrowFajrMinutes,
+            nowSecondsOfDay = nowSec,
+            digitStyle = digitStyle
+        )
+    }
+    val hms = PrayerTimeCalculator.formatCountdownHMS(liveCountdown.secondsUntil, digitStyle)
+    val slotName = PrayerTimeCalculator.slotLabel(liveCountdown.slot, language)
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(theme.cardBg)
-            .border(1.dp, theme.panelBorder, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag)
-            .padding(horizontal = (2.2f * cqw).dp, vertical = (0.85f * cqw).dp),
-        contentAlignment = Alignment.Center
+            .background(theme.accentSoft)
+            .border(1.dp, theme.accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .padding(horizontal = (2.0f * cqw).dp, vertical = (0.55f * cqw).dp)
+            .testTag("live_prayer_countdown")
     ) {
         Text(
-            text = label,
+            text = strings.untilLabel(hms, slotName),
             style = TextStyle(
-                fontFamily = VazirmatnFontFamily,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.Bold,
                 fontSize = ((3.6f * cqw) * scale).coerceAtLeast(13f).sp,
-                color = theme.accent
+                fontFeatureSettings = "tnum",
+                color = theme.textPrimary
             ),
-            maxLines = 1,
-            softWrap = false
+            maxLines = 1
         )
     }
 }

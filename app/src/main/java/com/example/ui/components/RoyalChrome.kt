@@ -42,9 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.EstedadFontFamily
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.MahnegarThemes
+import com.example.ui.theme.displayFontFamilyFor
 
 /**
  * Semi-translucent themed veil used on secondary screens (Converter, Occasions,
@@ -146,7 +147,7 @@ fun RoyalTopBar(
         ) {
             Text(
                 text = title,
-                fontFamily = EstedadFontFamily,
+                fontFamily = displayFontFamilyFor(LocalAppLanguage.current),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 21.sp,
                 color = titleReadable,

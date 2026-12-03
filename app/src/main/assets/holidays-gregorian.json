@@ -1,0 +1,351 @@
+{
+  "calendar": "gregorian",
+  "validYears": { "min": 1900, "max": 2150 },
+  "events": [
+    {
+      "id": "greg_new_year",
+      "calendar": "gregorian",
+      "month": 1,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "سال نو میلادی",
+        "ar": "رأس السنة الميلادية",
+        "en": "New Year's Day"
+      }
+    },
+    {
+      "id": "greg_valentine",
+      "calendar": "gregorian",
+      "month": 2,
+      "day": 14,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز ولنتاین",
+        "ar": "عيد الحب",
+        "en": "Valentine's Day"
+      }
+    },
+    {
+      "id": "greg_womens_day",
+      "calendar": "gregorian",
+      "month": 3,
+      "day": 8,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی زن",
+        "ar": "اليوم العالمي للمرأة",
+        "en": "International Women's Day"
+      }
+    },
+    {
+      "id": "greg_happiness_day",
+      "calendar": "gregorian",
+      "month": 3,
+      "day": 20,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی شادی",
+        "ar": "اليوم العالمي للسعادة",
+        "en": "International Day of Happiness"
+      }
+    },
+    {
+      "id": "greg_water_day",
+      "calendar": "gregorian",
+      "month": 3,
+      "day": 22,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی آب",
+        "ar": "اليوم العالمي للمياه",
+        "en": "World Water Day"
+      }
+    },
+    {
+      "id": "greg_april_fools",
+      "calendar": "gregorian",
+      "month": 4,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز دروغ آوریل",
+        "ar": "يوم كذبة أبريل",
+        "en": "April Fools' Day"
+      }
+    },
+    {
+      "id": "greg_health_day",
+      "calendar": "gregorian",
+      "month": 4,
+      "day": 7,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی بهداشت",
+        "ar": "يوم الصحة العالمي",
+        "en": "World Health Day"
+      }
+    },
+    {
+      "id": "greg_earth_day",
+      "calendar": "gregorian",
+      "month": 4,
+      "day": 22,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی زمین پاک",
+        "ar": "يوم الأرض العالمي",
+        "en": "Earth Day"
+      }
+    },
+    {
+      "id": "greg_good_friday",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "good_friday",
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "جمعه نیک",
+        "ar": "الجمعة العظيمة",
+        "en": "Good Friday"
+      }
+    },
+    {
+      "id": "greg_easter_sunday",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "easter_sunday",
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "عید پاک (ایستر)",
+        "ar": "عيد الفصح المجيد",
+        "en": "Easter Sunday"
+      }
+    },
+    {
+      "id": "greg_workers_day",
+      "calendar": "gregorian",
+      "month": 5,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "روز جهانی کارگر",
+        "ar": "عيد العمال العالمي",
+        "en": "International Workers' Day"
+      }
+    },
+    {
+      "id": "greg_mothers_day",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "mothers_day",
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز مادر",
+        "ar": "عيد الأم",
+        "en": "Mother's Day"
+      }
+    },
+    {
+      "id": "greg_environment_day",
+      "calendar": "gregorian",
+      "month": 6,
+      "day": 5,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی محیط زیست",
+        "ar": "يوم البيئة العالمي",
+        "en": "World Environment Day"
+      }
+    },
+    {
+      "id": "greg_fathers_day",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "fathers_day",
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز پدر",
+        "ar": "عيد الأب",
+        "en": "Father's Day"
+      }
+    },
+    {
+      "id": "greg_yoga_solstice",
+      "calendar": "gregorian",
+      "month": 6,
+      "day": 21,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی یوگا / انقلاب تابستانی",
+        "ar": "اليوم العالمي لليوغا / الانقلاب الصيفي",
+        "en": "International Yoga Day / Summer Solstice"
+      }
+    },
+    {
+      "id": "greg_halloween",
+      "calendar": "gregorian",
+      "month": 10,
+      "day": 31,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "هالووین",
+        "ar": "الهالوين",
+        "en": "Halloween"
+      }
+    },
+    {
+      "id": "greg_childrens_day",
+      "calendar": "gregorian",
+      "month": 11,
+      "day": 20,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی کودک",
+        "ar": "اليوم العالمي للطفل",
+        "en": "Universal Children's Day"
+      }
+    },
+    {
+      "id": "greg_thanksgiving_us",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "thanksgiving_us",
+      "durationDays": 1,
+      "scope": "regional",
+      "isHoliday": false,
+      "title": {
+        "fa": "عید شکرگزاری (آمریکا)",
+        "ar": "عيد الشكر (الولايات المتحدة)",
+        "en": "Thanksgiving (US)"
+      }
+    },
+    {
+      "id": "greg_black_friday",
+      "calendar": "gregorian",
+      "month": null,
+      "day": null,
+      "rule": "black_friday",
+      "durationDays": 1,
+      "scope": "regional",
+      "isHoliday": false,
+      "title": {
+        "fa": "جمعه سیاه",
+        "ar": "الجمعة السوداء",
+        "en": "Black Friday"
+      }
+    },
+    {
+      "id": "greg_aids_day",
+      "calendar": "gregorian",
+      "month": 12,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی ایدز",
+        "ar": "اليوم العالمي للإيدز",
+        "en": "World AIDS Day"
+      }
+    },
+    {
+      "id": "greg_human_rights",
+      "calendar": "gregorian",
+      "month": 12,
+      "day": 10,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز جهانی حقوق بشر",
+        "ar": "اليوم العالمي لحقوق الإنسان",
+        "en": "Human Rights Day"
+      }
+    },
+    {
+      "id": "greg_christmas",
+      "calendar": "gregorian",
+      "month": 12,
+      "day": 25,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "کریسمس (میلاد حضرت عیسی)",
+        "ar": "عيد الميلاد المجيد",
+        "en": "Christmas Day"
+      }
+    },
+    {
+      "id": "greg_new_years_eve",
+      "calendar": "gregorian",
+      "month": 12,
+      "day": 31,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "شب سال نو میلادی",
+        "ar": "ليلة رأس السنة الميلادية",
+        "en": "New Year's Eve"
+      }
+    }
+  ]
+}

@@ -3,9 +3,26 @@ package com.example.calendar
 import android.icu.util.IslamicCalendar
 import android.icu.util.TimeZone as IcuTimeZone
 
-enum class DigitStyle { PERSIAN, LATIN }
+enum class DigitStyle { PERSIAN, ARABIC_INDIC, LATIN }
 enum class HijriCalendarType { UMALQURA, CIVIL }
-enum class AppLanguage { PERSIAN, ENGLISH }
+
+enum class AppLanguage(val isRtl: Boolean, val wire: String) {
+    PERSIAN(isRtl = true, wire = "fa"),
+    ARABIC(isRtl = true, wire = "ar"),
+    ENGLISH(isRtl = false, wire = "en");
+
+    companion object {
+        fun fromWire(value: String?): AppLanguage {
+            val normalized = value?.trim()?.lowercase() ?: return PERSIAN
+            return when (normalized) {
+                "fa", "persian" -> PERSIAN
+                "ar", "arabic" -> ARABIC
+                "en", "english" -> ENGLISH
+                else -> PERSIAN
+            }
+        }
+    }
+}
 
 data class GregorianDate(val year: Int, val month: Int, val day: Int)
 data class JalaliDate(val year: Int, val month: Int, val day: Int)
@@ -25,6 +42,13 @@ object CalendarMath {
         "دی", "بهمن", "اسفند"
     )
 
+    val jalaliMonthsAr = listOf(
+        "فروردين", "أرديبهشت", "خرداد",
+        "تير", "مرداد", "شهريور",
+        "مهر", "آبان", "آذر",
+        "دي", "بهمن", "إسفند"
+    )
+
     val jalaliMonthsEn = listOf(
         "Farvardin", "Ordibehesht", "Khordad",
         "Tir", "Mordad", "Shahrivar",
@@ -37,6 +61,13 @@ object CalendarMath {
         "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی",
         "رجب", "شعبان", "رمضان",
         "شوال", "ذی‌القعده", "ذی‌الحجه"
+    )
+
+    val hijriMonthsAr = listOf(
+        "محرم", "صفر", "ربيع الأول",
+        "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+        "رجب", "شعبان", "رمضان",
+        "شوال", "ذو القعدة", "ذو الحجة"
     )
 
     val hijriMonthsEn = listOf(
@@ -56,11 +87,23 @@ object CalendarMath {
         "اکتبر", "نوامبر", "دسامبر"
     )
 
+    val gregorianMonthsAr = listOf(
+        "يناير", "فبراير", "مارس",
+        "أبريل", "مايو", "يونيو",
+        "يوليو", "أغسطس", "سبتمبر",
+        "أكتوبر", "نوفمبر", "ديسمبر"
+    )
+
     val gregorianMonthsEn = listOf(
         "January", "February", "March",
         "April", "May", "June",
         "July", "August", "September",
         "October", "November", "December"
+    )
+
+    val gregorianMonthsShortEn = listOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
     )
 
     val gregorianMonthsNumeric = (1..12).map { "%02d".format(it) }
@@ -74,6 +117,14 @@ object CalendarMath {
         "شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"
     )
 
+    val weekdaysArFull = listOf(
+        "السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"
+    )
+
+    val weekdaysArShort = listOf(
+        "سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"
+    )
+
     val weekdaysEnShort = listOf(
         "Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"
     )
@@ -81,6 +132,36 @@ object CalendarMath {
     val weekdaysEnFull = listOf(
         "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"
     )
+
+    fun weekdaysFull(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.PERSIAN -> weekdaysFaFull
+        AppLanguage.ARABIC -> weekdaysArFull
+        AppLanguage.ENGLISH -> weekdaysEnFull
+    }
+
+    fun weekdaysShort(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.PERSIAN -> weekdaysFaShort
+        AppLanguage.ARABIC -> weekdaysArShort
+        AppLanguage.ENGLISH -> weekdaysEnShort
+    }
+
+    fun jalaliMonths(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.PERSIAN -> jalaliMonthsFa
+        AppLanguage.ARABIC -> jalaliMonthsAr
+        AppLanguage.ENGLISH -> jalaliMonthsEn
+    }
+
+    fun hijriMonths(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.PERSIAN -> hijriMonthsFa
+        AppLanguage.ARABIC -> hijriMonthsAr
+        AppLanguage.ENGLISH -> hijriMonthsEn
+    }
+
+    fun gregorianMonths(lang: AppLanguage): List<String> = when (lang) {
+        AppLanguage.PERSIAN -> gregorianMonthsFa
+        AppLanguage.ARABIC -> gregorianMonthsAr
+        AppLanguage.ENGLISH -> gregorianMonthsEn
+    }
 
     private data class JalaliCalInfo(val leap: Int, val gy: Int, val march: Int)
 
@@ -187,8 +268,6 @@ object CalendarMath {
         return JalaliDate(jy, jm, jd)
     }
 
-    // Explicit central conversion functions pivoting through GregorianDate
-
     fun jalaliToGregorian(j: JalaliDate): GregorianDate {
         return jdnToGregorian(jalaliToJdn(j.year, j.month, j.day))
     }
@@ -197,7 +276,6 @@ object CalendarMath {
         return jdnToJalali(gregorianToJdn(g.year, g.month, g.day))
     }
 
-    // Kuwaiti / Islamic Civil algorithmic fallback & CIVIL mode
     fun hijriCivilToJdn(hy: Int, hm: Int, hd: Int): Int {
         return hd +
             ((29.5 * (hm - 1) + 0.5).toInt()) +
@@ -330,10 +408,9 @@ object CalendarMath {
     }
 
     /**
-     * Returns 0 for Saturday (شنبه), 1 for Sunday (یکشنبه), ..., 6 for Friday (جمعه).
+     * Returns 0 for Saturday, 1 for Sunday, ..., 6 for Friday.
      */
     fun dayOfWeekSaturdayFirst(jdn: Int): Int {
-        // JDN 0 is Monday; (jdn + 2) % 7 gives 0 = Saturday, 1 = Sunday, ..., 6 = Friday
         return Math.floorMod(jdn + 2, 7)
     }
 
@@ -353,13 +430,16 @@ object CalendarMath {
 
     fun todayJalali(): JalaliDate = jdnToJalali(todayJdn())
 
+    private val PERSIAN_DIGITS = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
+    private val ARABIC_INDIC_DIGITS = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+
     fun formatDigits(input: String, style: DigitStyle): String {
         if (style == DigitStyle.LATIN) return input
-        val persianDigits = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
+        val table = if (style == DigitStyle.ARABIC_INDIC) ARABIC_INDIC_DIGITS else PERSIAN_DIGITS
         val sb = StringBuilder(input.length)
         for (ch in input) {
             if (ch in '0'..'9') {
-                sb.append(persianDigits[ch - '0'])
+                sb.append(table[ch - '0'])
             } else {
                 sb.append(ch)
             }
@@ -369,8 +449,11 @@ object CalendarMath {
 
     fun formatInt(value: Int, style: DigitStyle): String = formatDigits(value.toString(), style)
 
-    fun digitStyleFor(lang: AppLanguage): DigitStyle =
-        if (lang == AppLanguage.PERSIAN) DigitStyle.PERSIAN else DigitStyle.LATIN
+    fun digitStyleFor(lang: AppLanguage): DigitStyle = when (lang) {
+        AppLanguage.PERSIAN -> DigitStyle.PERSIAN
+        AppLanguage.ARABIC -> DigitStyle.ARABIC_INDIC
+        AppLanguage.ENGLISH -> DigitStyle.LATIN
+    }
 
     fun formatNumber(value: Int, lang: AppLanguage): String =
         formatInt(value, digitStyleFor(lang))
@@ -378,22 +461,20 @@ object CalendarMath {
     fun formatNumber(input: String, lang: AppLanguage): String =
         formatDigits(input, digitStyleFor(lang))
 
-    val gregorianMonthsShortEn = listOf(
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-    )
-
     fun formatFullJalali(j: JalaliDate, jdn: Int, style: DigitStyle, lang: AppLanguage): String {
         val dow = dayOfWeekSaturdayFirst(jdn)
-        return if (lang == AppLanguage.PERSIAN) {
-            "${weekdaysFaFull[dow]} ${formatInt(j.day, style)} ${jalaliMonthsFa[j.month - 1]} ${formatInt(j.year, style)}"
-        } else {
-            "${weekdaysEnFull[dow]}, ${formatInt(j.day, style)} ${jalaliMonthsEn[j.month - 1]} ${formatInt(j.year, style)}"
+        val wName = weekdaysFull(lang)[dow]
+        val mName = jalaliMonths(lang)[j.month - 1]
+        return when (lang) {
+            AppLanguage.PERSIAN, AppLanguage.ARABIC ->
+                "$wName ${formatInt(j.day, style)} $mName ${formatInt(j.year, style)}"
+            AppLanguage.ENGLISH ->
+                "$wName, ${formatInt(j.day, style)} $mName ${formatInt(j.year, style)}"
         }
     }
 
     fun formatCompactJalali(j: JalaliDate, style: DigitStyle, lang: AppLanguage): String {
-        val mName = if (lang == AppLanguage.PERSIAN) jalaliMonthsFa[j.month - 1] else jalaliMonthsEn[j.month - 1]
+        val mName = jalaliMonths(lang)[j.month - 1]
         return "${formatInt(j.day, style)} $mName ${formatInt(j.year, style)}"
     }
 
@@ -402,37 +483,65 @@ object CalendarMath {
         return formatDigits(raw, style)
     }
 
-    fun formatHijriPersian(h: HijriDate, style: DigitStyle): String {
-        return formatHijriNumeric(h, style)
+    fun formatHijriFull(h: HijriDate, jdn: Int, style: DigitStyle, lang: AppLanguage): String {
+        val dow = dayOfWeekSaturdayFirst(jdn)
+        val wName = weekdaysFull(lang)[dow]
+        val mName = hijriMonths(lang)[h.month.coerceIn(1, 12) - 1]
+        return when (lang) {
+            AppLanguage.PERSIAN, AppLanguage.ARABIC ->
+                "$wName ${formatInt(h.day, style)} $mName ${formatInt(h.year, style)}"
+            AppLanguage.ENGLISH ->
+                "$wName, ${formatInt(h.day, style)} $mName ${formatInt(h.year, style)}"
+        }
     }
 
-    fun formatHijri(h: HijriDate, style: DigitStyle, lang: AppLanguage): String {
-        return formatHijriNumeric(h, style)
+    fun formatHijriCompact(h: HijriDate, style: DigitStyle, lang: AppLanguage): String {
+        val mName = hijriMonths(lang)[h.month.coerceIn(1, 12) - 1]
+        return "${formatInt(h.day, style)} $mName ${formatInt(h.year, style)}"
     }
 
-    fun formatGregorianNumeric(g: GregorianDate): String {
-        return "%04d/%02d/%02d".format(g.year, g.month, g.day)
+    fun formatHijriPersian(h: HijriDate, style: DigitStyle): String = formatHijriNumeric(h, style)
+
+    fun formatHijri(h: HijriDate, style: DigitStyle, lang: AppLanguage): String =
+        formatHijriNumeric(h, style)
+
+    fun formatGregorianNumeric(g: GregorianDate, style: DigitStyle = DigitStyle.LATIN): String {
+        val raw = "%04d/%02d/%02d".format(g.year, g.month, g.day)
+        return formatDigits(raw, style)
     }
 
-    fun formatGregorianShortLatin(g: GregorianDate): String {
-        return formatGregorianNumeric(g)
+    fun formatGregorianFull(g: GregorianDate, jdn: Int, style: DigitStyle, lang: AppLanguage): String {
+        val dow = dayOfWeekSaturdayFirst(jdn)
+        val wName = weekdaysFull(lang)[dow]
+        val mName = gregorianMonths(lang)[g.month.coerceIn(1, 12) - 1]
+        return when (lang) {
+            AppLanguage.PERSIAN, AppLanguage.ARABIC ->
+                "$wName ${formatInt(g.day, style)} $mName ${formatInt(g.year, style)}"
+            AppLanguage.ENGLISH ->
+                "$wName, $mName ${formatInt(g.day, style)}, ${formatInt(g.year, style)}"
+        }
     }
 
-    fun formatGregorianFullLatin(g: GregorianDate): String {
-        return formatGregorianNumeric(g)
+    fun formatGregorianCompact(g: GregorianDate, style: DigitStyle, lang: AppLanguage): String {
+        val mName = gregorianMonths(lang)[g.month.coerceIn(1, 12) - 1]
+        return when (lang) {
+            AppLanguage.PERSIAN, AppLanguage.ARABIC ->
+                "${formatInt(g.day, style)} $mName ${formatInt(g.year, style)}"
+            AppLanguage.ENGLISH ->
+                "$mName ${formatInt(g.day, style)}, ${formatInt(g.year, style)}"
+        }
     }
 
-    fun formatGregorian(g: GregorianDate, style: DigitStyle, lang: AppLanguage): String {
-        return formatGregorianNumeric(g)
-    }
+    fun formatGregorianShortLatin(g: GregorianDate): String = formatGregorianNumeric(g)
 
-    /**
-     * Runs built-in conversion self-tests verifying Jalali<->Gregorian<->Hijri accuracy.
-     */
+    fun formatGregorianFullLatin(g: GregorianDate): String = formatGregorianNumeric(g)
+
+    fun formatGregorian(g: GregorianDate, style: DigitStyle, lang: AppLanguage): String =
+        formatGregorianNumeric(g, style)
+
     fun runConversionSelfTests(): List<String> {
         val failures = mutableListOf<String>()
 
-        // 1) 26 Azar 1405 -> 17 December 2026 (Thursday / پنجشنبه) + valid Hijri (14xx)
         val azar26 = JalaliDate(1405, 9, 26)
         val greg26 = jalaliToGregorian(azar26)
         if (greg26 != GregorianDate(2026, 12, 17)) {
@@ -450,7 +559,6 @@ object CalendarMath {
             failures += "Round-trip hijriToJalali failed for $hijri26"
         }
 
-        // 2) 1 Farvardin 1405 -> 21 March 2026
         val farvardin1 = JalaliDate(1405, 1, 1)
         val gregNowruz = jalaliToGregorian(farvardin1)
         if (gregNowruz != GregorianDate(2026, 3, 21)) {

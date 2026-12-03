@@ -1,0 +1,156 @@
+{
+  "calendar": "hijri",
+  "validYears": { "min": 1300, "max": 1600 },
+  "events": [
+    {
+      "id": "hijri_new_year",
+      "calendar": "hijri",
+      "month": 1,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "آغاز سال نو هجری قمری",
+        "ar": "رأس السنة الهجرية",
+        "en": "Islamic New Year (1 Muharram)"
+      }
+    },
+    {
+      "id": "hijri_ashura",
+      "calendar": "hijri",
+      "month": 1,
+      "day": 10,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز عاشورا",
+        "ar": "يوم عاشوراء",
+        "en": "Day of Ashura (10 Muharram)"
+      }
+    },
+    {
+      "id": "hijri_mawlid",
+      "calendar": "hijri",
+      "month": 3,
+      "day": 12,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "میلاد حضرت محمد (ص)",
+        "ar": "المولد النبوي الشريف",
+        "en": "Mawlid al-Nabi (Prophet's Birthday)"
+      }
+    },
+    {
+      "id": "hijri_isra_miraj",
+      "calendar": "hijri",
+      "month": 7,
+      "day": 27,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "اسراء و معراج",
+        "ar": "ليلة الإسراء والمعراج",
+        "en": "Isra and Mi'raj"
+      }
+    },
+    {
+      "id": "hijri_mid_shaban",
+      "calendar": "hijri",
+      "month": 8,
+      "day": 15,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "نیمه شعبان",
+        "ar": "ليلة النصف من شعبان",
+        "en": "Mid-Sha'ban (15 Sha'ban)"
+      }
+    },
+    {
+      "id": "hijri_ramadan_start",
+      "calendar": "hijri",
+      "month": 9,
+      "day": 1,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "آغاز ماه مبارک رمضان",
+        "ar": "بداية شهر رمضان المبارك",
+        "en": "Start of Ramadan (1 Ramadan)"
+      }
+    },
+    {
+      "id": "hijri_laylat_qadr",
+      "calendar": "hijri",
+      "month": 9,
+      "day": 27,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "شب قدر (۲۷ رمضان)",
+        "ar": "ليلة القدر (٢٧ رمضان)",
+        "en": "Laylat al-Qadr (27 Ramadan)"
+      }
+    },
+    {
+      "id": "hijri_eid_fitr",
+      "calendar": "hijri",
+      "month": 10,
+      "day": 1,
+      "rule": null,
+      "durationDays": 3,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "عید سعید فطر",
+        "ar": "عيد الفطر المبارك",
+        "en": "Eid al-Fitr"
+      }
+    },
+    {
+      "id": "hijri_arafah",
+      "calendar": "hijri",
+      "month": 12,
+      "day": 9,
+      "rule": null,
+      "durationDays": 1,
+      "scope": "global",
+      "isHoliday": false,
+      "title": {
+        "fa": "روز عرفه",
+        "ar": "يوم عرفة",
+        "en": "Day of Arafah"
+      }
+    },
+    {
+      "id": "hijri_eid_adha",
+      "calendar": "hijri",
+      "month": 12,
+      "day": 10,
+      "rule": null,
+      "durationDays": 4,
+      "scope": "global",
+      "isHoliday": true,
+      "title": {
+        "fa": "عید سعید قربان",
+        "ar": "عيد الأضحى المبارك",
+        "en": "Eid al-Adha"
+      }
+    }
+  ]
+}

@@ -37,12 +37,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,11 +78,13 @@ import com.example.calendar.CalendarMath
 import com.example.data.UserSettings
 import com.example.data.WidgetCornerSize
 import com.example.data.WidgetStyle
+import com.example.data.WidgetTextScale
+import com.example.i18n.AppStrings
 import com.example.ui.DayDetailState
-import com.example.ui.theme.EstedadFontFamily
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.VazirmatnFontFamily
+import com.example.ui.theme.displayFontFamilyFor
+import com.example.ui.theme.fontFamilyFor
 import com.example.widget.MahnegarWidgetProvider
 import com.example.widget.MahnegarWidgetSpec
 import kotlinx.coroutines.delay
@@ -95,6 +100,7 @@ import kotlin.math.roundToInt
 fun MahnegarRoyalWidgetCard(
     detail: DayDetailState,
     settings: UserSettings,
+    pinnedCountdownLine: String? = null,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalMahnegarTheme.current
@@ -106,15 +112,19 @@ fun MahnegarRoyalWidgetCard(
         }
     }
 
-    val snapshot = remember(detail, settings, nowMillis / 1_000L) {
+    val snapshot = remember(detail, settings, pinnedCountdownLine, nowMillis / 1_000L) {
         MahnegarWidgetSpec.buildSnapshotFromDetail(
             detail = detail,
             settings = settings,
             nowMillis = nowMillis,
-            includeSeconds = true
+            includeSeconds = true,
+            pinnedCountdownLine = pinnedCountdownLine
         )
     }
+    val displayFont = displayFontFamilyFor(snapshot.language)
+    val bodyFont = fontFamilyFor(snapshot.language)
     val appearance = snapshot.appearance
+    val typo = snapshot.typography
     val cardShape = RoundedCornerShape(appearance.cornerRadiusDp.dp)
     val innerShape = RoundedCornerShape(appearance.innerRadiusDp.dp)
     val bgAlpha = appearance.bgAlpha
@@ -196,9 +206,9 @@ fun MahnegarRoyalWidgetCard(
                         Text(
                             text = snapshot.appName,
                             style = TextStyle(
-                                fontFamily = EstedadFontFamily,
+                                fontFamily = displayFont,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 18.sp,
+                                fontSize = typo.wordmarkSp.sp,
                                 color = accentColor,
                                 shadow = textShadow
                             )
@@ -207,6 +217,7 @@ fun MahnegarRoyalWidgetCard(
                     Text(
                         text = snapshot.locationLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = typo.citySp.sp,
                             color = textMuted,
                             shadow = textShadow
                         )
@@ -214,50 +225,60 @@ fun MahnegarRoyalWidgetCard(
                 }
 
                 Text(
-                    text = snapshot.jalaliFull,
+                    text = snapshot.primaryDateFull,
                     style = TextStyle(
-                        fontFamily = EstedadFontFamily,
+                        fontFamily = displayFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
+                        fontSize = typo.jalaliTitleSp.sp,
                         color = textPrimary,
                         shadow = textShadow
                     ),
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = snapshot.hijriText,
-                            style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                                color = textPrimary,
-                                fontFeatureSettings = "tnum",
-                                shadow = textShadow
+                if (snapshot.subDateLeft.isNotBlank() || snapshot.subDateRight.isNotBlank()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (snapshot.subDateLeft.isNotBlank()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = snapshot.subDateLeft,
+                                    style = TextStyle(
+                                        fontFamily = bodyFont,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = typo.subDatesSp.sp,
+                                        color = textPrimary,
+                                        fontFeatureSettings = "tnum",
+                                        shadow = textShadow
+                                    )
+                                )
+                            }
+                        }
+                        if (snapshot.subDateLeft.isNotBlank() && snapshot.subDateRight.isNotBlank()) {
+                            Text(
+                                text = "•",
+                                style = TextStyle(color = goldColor, fontSize = typo.subDatesSp.sp, shadow = textShadow)
                             )
-                        )
-                    }
-                    Text(
-                        text = "•",
-                        style = TextStyle(color = goldColor, fontSize = 14.sp, shadow = textShadow)
-                    )
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = snapshot.gregorianText,
-                            style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = textPrimary,
-                                fontFeatureSettings = "tnum",
-                                shadow = textShadow
-                            )
-                        )
+                        }
+                        if (snapshot.subDateRight.isNotBlank()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = snapshot.subDateRight,
+                                    style = TextStyle(
+                                        fontFamily = bodyFont,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = typo.subDatesSp.sp,
+                                        color = textPrimary,
+                                        fontFeatureSettings = "tnum",
+                                        shadow = textShadow
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -278,10 +299,41 @@ fun MahnegarRoyalWidgetCard(
                         Text(
                             text = snapshot.occasionText,
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
+                                fontSize = typo.occasionSp.sp,
                                 color = if (snapshot.isHoliday) holidayColor else textPrimary,
+                                shadow = textShadow
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (!snapshot.pinnedCountdownLine.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(innerShape)
+                            .background(Color(appearance.chipBgColorInt).copy(alpha = chipAlpha))
+                            .border(
+                                1.dp,
+                                accentColor.copy(alpha = max(0.40f, bgAlpha)),
+                                innerShape
+                            )
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("widget_pinned_countdown_banner"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = snapshot.pinnedCountdownLine,
+                            style = TextStyle(
+                                fontFamily = bodyFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = typo.pinnedCountdownSp.sp,
+                                color = accentColor,
+                                fontFeatureSettings = "tnum",
                                 shadow = textShadow
                             ),
                             maxLines = 1,
@@ -310,9 +362,9 @@ fun MahnegarRoyalWidgetCard(
                     Text(
                         text = snapshot.countdownText,
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
+                            fontFamily = bodyFont,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = typo.countdownSp.sp,
                             color = textPrimary,
                             fontFeatureSettings = "tnum",
                             shadow = textShadow
@@ -348,26 +400,27 @@ fun MahnegarRoyalWidgetCard(
                                         },
                                         shape = innerShape
                                     )
-                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     text = slotItem.shortLabel,
                                     style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
-                                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 13.sp,
+                                        fontFamily = bodyFont,
+                                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = typo.slotLabelSp.sp,
                                         color = textMuted,
                                         shadow = textShadow
                                     ),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = slotItem.formattedTime,
                                     style = TextStyle(
-                                        fontFamily = VazirmatnFontFamily,
+                                        fontFamily = bodyFont,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        fontSize = typo.slotTimeSp.sp,
                                         color = if (highlighted) accentColor else textPrimary,
                                         fontFeatureSettings = "tnum",
                                         shadow = textShadow
@@ -388,21 +441,43 @@ fun MahnegarRoyalWidgetCard(
 fun WidgetPreviewScreen(
     todayDetail: DayDetailState,
     settings: UserSettings,
+    pinnedCountdownLine: String? = null,
     onSetWidgetStyle: (WidgetStyle) -> Unit,
     onSetWidgetCustomColor: (Int) -> Unit,
     onSetWidgetOpacity: (Int) -> Unit,
     onSetWidgetCornerSize: (WidgetCornerSize) -> Unit,
+    onSetWidgetTextScale: (WidgetTextScale) -> Unit = {},
+    onSetShowCountdownInWidget: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
-    val isRtl = lang == AppLanguage.PERSIAN
+    val strings = remember(lang) { AppStrings.forLanguage(lang) }
+    val displayFont = displayFontFamilyFor(lang)
     var showPinFallbackDialog by remember { mutableStateOf(false) }
     var pinStatusMsg by remember { mutableStateOf<String?>(null) }
 
-    CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+    // Draft slider states: preview updates live while DataStore/widget commits ONLY on drag release
+    var draftOpacity by remember(settings.widgetOpacityPercent) {
+        mutableIntStateOf(settings.widgetOpacityPercent)
+    }
+    var draftCornerSize by remember(settings.widgetCornerSize) {
+        mutableStateOf(settings.widgetCornerSize)
+    }
+    var draftCustomColorArgb by remember(settings.widgetCustomColorArgb) {
+        mutableIntStateOf(settings.widgetCustomColorArgb)
+    }
+    val previewSettings = remember(settings, draftOpacity, draftCornerSize, draftCustomColorArgb) {
+        settings.copy(
+            widgetOpacityPercent = draftOpacity,
+            widgetCornerSize = draftCornerSize,
+            widgetCustomColorArgb = draftCustomColorArgb
+        )
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         ThemedScreenBackground {
             Column(
                 modifier = Modifier
@@ -410,10 +485,10 @@ fun WidgetPreviewScreen(
                     .navigationBarsPadding()
             ) {
                 RoyalTopBar(
-                    title = if (isRtl) "پیش\u200Cنمایش ویجت" else "Widget Preview",
-                    subtitle = if (isRtl) "ویجت صفحه اصلی ${AppConstants.APP_NAME_FA}" else "${AppConstants.APP_NAME_EN} Home-Screen Widget",
+                    title = strings.widgetPreviewTitle,
+                    subtitle = "${AppConstants.appNameShort(lang)} · ${strings.widgetSettingsTitle}",
                     onBack = onBack,
-                    backContentDescription = if (isRtl) "بازگشت" else "Back"
+                    backContentDescription = strings.backBtn
                 )
 
                 Column(
@@ -426,7 +501,8 @@ fun WidgetPreviewScreen(
                 ) {
                     MahnegarRoyalWidgetCard(
                         detail = todayDetail,
-                        settings = settings
+                        settings = previewSettings,
+                        pinnedCountdownLine = pinnedCountdownLine
                     )
 
                     // Widget Appearance Customizer (synced 1:1 with preview & home-screen bitmap)
@@ -446,8 +522,8 @@ fun WidgetPreviewScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Text(
-                                    text = if (isRtl) "ظاهر ویجت" else "Widget Appearance",
-                                    fontFamily = EstedadFontFamily,
+                                    text = strings.widgetSettingsTitle,
+                                    fontFamily = displayFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
                                     color = theme.textPrimary
@@ -455,7 +531,7 @@ fun WidgetPreviewScreen(
                             }
 
                             Text(
-                                text = if (isRtl) "سبک پس\u200Cزمینه" else "Background Style",
+                                text = strings.widgetStyleLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = theme.textMuted
                             )
@@ -466,10 +542,10 @@ fun WidgetPreviewScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 val styleOptions = listOf(
-                                    Triple(WidgetStyle.WHITE, if (isRtl) "سفید" else "White", "widget_style_white"),
-                                    Triple(WidgetStyle.DARK, if (isRtl) "تیره" else "Dark", "widget_style_dark"),
-                                    Triple(WidgetStyle.APP_THEME, if (isRtl) "رنگی از تم برنامه" else "App Theme", "widget_style_app_theme"),
-                                    Triple(WidgetStyle.CUSTOM, if (isRtl) "سفارشی" else "Custom", "widget_style_custom")
+                                    Triple(WidgetStyle.WHITE, strings.widgetStyleWhite, "widget_style_white"),
+                                    Triple(WidgetStyle.DARK, strings.widgetStyleDark, "widget_style_dark"),
+                                    Triple(WidgetStyle.APP_THEME, strings.widgetStyleAppTheme, "widget_style_app_theme"),
+                                    Triple(WidgetStyle.CUSTOM, strings.widgetStyleCustom, "widget_style_custom")
                                 )
                                 styleOptions.forEach { (style, label, tag) ->
                                     RoyalPillButton(
@@ -483,23 +559,27 @@ fun WidgetPreviewScreen(
 
                             if (settings.widgetStyle == WidgetStyle.CUSTOM) {
                                 WidgetCustomColorPicker(
-                                    selectedColorArgb = settings.widgetCustomColorArgb,
-                                    isRtl = isRtl,
-                                    onSelectColor = onSetWidgetCustomColor
+                                    selectedColorArgb = draftCustomColorArgb,
+                                    language = lang,
+                                    onDraftColorChange = { draftCustomColorArgb = it },
+                                    onCommitColor = { colorInt ->
+                                        draftCustomColorArgb = colorInt
+                                        onSetWidgetCustomColor(colorInt)
+                                    }
                                 )
                             }
 
-                            // Opacity Slider (affects background only)
+                            // Opacity Slider (local draft while dragging, commits on release)
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                val pctText = CalendarMath.formatInt(settings.widgetOpacityPercent, settings.digitStyle) +
-                                    if (isRtl) "٪" else "%"
+                                val pctText = CalendarMath.formatInt(draftOpacity, settings.digitStyle) +
+                                    if (lang == AppLanguage.PERSIAN) "٪" else if (lang == AppLanguage.ARABIC) "٪" else "%"
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (isRtl) "شفافیت پس\u200Cزمینه" else "Background Opacity",
+                                        text = strings.widgetOpacityLabel,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = theme.textPrimary
                                     )
@@ -511,8 +591,9 @@ fun WidgetPreviewScreen(
                                     )
                                 }
                                 Slider(
-                                    value = settings.widgetOpacityPercent.toFloat(),
-                                    onValueChange = { onSetWidgetOpacity(it.roundToInt().coerceIn(0, 100)) },
+                                    value = draftOpacity.toFloat(),
+                                    onValueChange = { draftOpacity = it.roundToInt().coerceIn(0, 100) },
+                                    onValueChangeFinished = { onSetWidgetOpacity(draftOpacity) },
                                     valueRange = 0f..100f,
                                     colors = SliderDefaults.colors(
                                         thumbColor = theme.accent,
@@ -523,12 +604,12 @@ fun WidgetPreviewScreen(
                                 )
                             }
 
-                            // Corner Radius Slider (Small / Medium / Large)
+                            // Corner Radius Slider (local draft while dragging, commits on release)
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                val cornerLabel = when (settings.widgetCornerSize) {
-                                    WidgetCornerSize.SMALL -> if (isRtl) "کوچک" else "Small"
-                                    WidgetCornerSize.MEDIUM -> if (isRtl) "متوسط" else "Medium"
-                                    WidgetCornerSize.LARGE -> if (isRtl) "بزرگ" else "Large"
+                                val cornerLabel = when (draftCornerSize) {
+                                    WidgetCornerSize.SMALL -> strings.widgetCornerSmall
+                                    WidgetCornerSize.MEDIUM -> strings.widgetCornerMedium
+                                    WidgetCornerSize.LARGE -> strings.widgetCornerLarge
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -536,7 +617,7 @@ fun WidgetPreviewScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (isRtl) "گردی گوشه\u200Cها" else "Corner Radius",
+                                        text = strings.widgetCornerLabel,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = theme.textPrimary
                                     )
@@ -548,10 +629,11 @@ fun WidgetPreviewScreen(
                                     )
                                 }
                                 Slider(
-                                    value = settings.widgetCornerSize.stepIndex.toFloat(),
+                                    value = draftCornerSize.stepIndex.toFloat(),
                                     onValueChange = {
-                                        onSetWidgetCornerSize(WidgetCornerSize.fromStepIndex(it.roundToInt()))
+                                        draftCornerSize = WidgetCornerSize.fromStepIndex(it.roundToInt())
                                     },
+                                    onValueChangeFinished = { onSetWidgetCornerSize(draftCornerSize) },
                                     valueRange = 0f..2f,
                                     steps = 1,
                                     colors = SliderDefaults.colors(
@@ -566,21 +648,74 @@ fun WidgetPreviewScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = if (isRtl) "کوچک" else "Small",
+                                        text = strings.widgetCornerSmall,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = theme.textMuted
                                     )
                                     Text(
-                                        text = if (isRtl) "متوسط" else "Medium",
+                                        text = strings.widgetCornerMedium,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = theme.textMuted
                                     )
                                     Text(
-                                        text = if (isRtl) "بزرگ" else "Large",
+                                        text = strings.widgetCornerLarge,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = theme.textMuted
                                     )
                                 }
+                            }
+
+                            // Widget & Notification Text Size selector
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = strings.widgetTextSizeLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = theme.textPrimary
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val sizeOptions = listOf(
+                                        Triple(WidgetTextScale.NORMAL, strings.widgetTextNormal, "widget_text_normal"),
+                                        Triple(WidgetTextScale.LARGE, strings.widgetTextLarge, "widget_text_large"),
+                                        Triple(WidgetTextScale.EXTRA_LARGE, strings.widgetTextExtraLarge, "widget_text_xlarge")
+                                    )
+                                    sizeOptions.forEach { (scale, label, tag) ->
+                                        RoyalPillButton(
+                                            text = label,
+                                            selected = settings.widgetTextScale == scale,
+                                            onClick = { onSetWidgetTextScale(scale) },
+                                            testTag = tag
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.widgetShowCountdownToggle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = theme.textPrimary,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Switch(
+                                    checked = settings.showCountdownInWidget,
+                                    onCheckedChange = onSetShowCountdownInWidget,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = theme.cardBg,
+                                        checkedTrackColor = theme.accent
+                                    ),
+                                    modifier = Modifier.testTag("widget_show_countdown_switch")
+                                )
                             }
                         }
                     }
@@ -594,10 +729,10 @@ fun WidgetPreviewScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (isRtl) {
-                                "این ویجت تاریخ امروز (شمسی، قمری و میلادی)، مناسبت\u200Cها و ۶ زمان شرعی را همیشه روی صفحه اصلی گوشی نمایش می\u200Cدهد."
-                            } else {
-                                "This widget keeps today's Jalali, Hijri, and numeric Gregorian dates, occasions, and all 6 prayer times on your home screen."
+                            text = when (lang) {
+                                AppLanguage.PERSIAN -> "این ویجت تاریخ امروز، مناسبت‌ها و ۶ زمان شرعی را همیشه روی صفحه اصلی گوشی نمایش می‌دهد."
+                                AppLanguage.ARABIC -> "تعرض هذه الأداة تاريخ اليوم والمناسبات وأوقات الصلاة الستة على شاشتك الرئيسية."
+                                AppLanguage.ENGLISH -> "This widget keeps today's date, occasions, and all 6 prayer times on your home screen."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = theme.textPrimary,
@@ -605,16 +740,12 @@ fun WidgetPreviewScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         RoyalPillButton(
-                            text = if (isRtl) "افزودن به صفحه اصلی" else "Add to Home Screen",
+                            text = strings.widgetAddToHomeBtn,
                             selected = true,
                             onClick = {
                                 val requested = requestPinMahnegarWidget(context)
                                 if (requested) {
-                                    pinStatusMsg = if (isRtl) {
-                                        "درخواست افزودن ویجت به لانچر ارسال شد."
-                                    } else {
-                                        "Widget pin request sent to your launcher."
-                                    }
+                                    pinStatusMsg = strings.widgetPinRequestedMsg
                                 } else {
                                     showPinFallbackDialog = true
                                 }
@@ -641,26 +772,22 @@ fun WidgetPreviewScreen(
         Dialog(onDismissRequest = { showPinFallbackDialog = false }) {
             ThemedCard {
                 Text(
-                    text = if (isRtl) "افزودن دستی ویجت" else "Add Widget Manually",
-                    fontFamily = EstedadFontFamily,
+                    text = strings.widgetAddToHomeBtn,
+                    fontFamily = displayFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = theme.textPrimary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (isRtl) {
-                        "لانچر گوشی از افزودن خودکار پشتیبانی نمی\u200Cکند. انگشت خود را روی فضای خالی صفحه اصلی نگه دارید، بخش «ویجت\u200Cها» (Widgets) را باز کنید و «${AppConstants.APP_NAME_FA}» را بکشید."
-                    } else {
-                        "Your launcher does not support one-tap pinning. Long-press an empty area on your home screen, open Widgets, and drag ${AppConstants.APP_NAME_EN} onto your screen."
-                    },
+                    text = strings.widgetPinUnsupportedMsg,
                     style = MaterialTheme.typography.bodyMedium,
                     color = theme.textMuted,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 RoyalPillButton(
-                    text = if (isRtl) "متوجه شدم" else "Got it",
+                    text = strings.close,
                     selected = true,
                     onClick = { showPinFallbackDialog = false },
                     modifier = Modifier.fillMaxWidth()
@@ -674,8 +801,9 @@ fun WidgetPreviewScreen(
 @Composable
 private fun WidgetCustomColorPicker(
     selectedColorArgb: Int,
-    isRtl: Boolean,
-    onSelectColor: (Int) -> Unit
+    language: AppLanguage,
+    onDraftColorChange: (Int) -> Unit,
+    onCommitColor: (Int) -> Unit
 ) {
     val theme = LocalMahnegarTheme.current
     val initialHsv = remember { FloatArray(3) }
@@ -715,7 +843,11 @@ private fun WidgetCustomColorPicker(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isRtl) "انتخاب رنگ دلخواه" else "Custom Color",
+                text = when (language) {
+                    AppLanguage.PERSIAN -> "انتخاب رنگ دلخواه"
+                    AppLanguage.ARABIC -> "اختر لوناً مخصصاً"
+                    AppLanguage.ENGLISH -> "Custom Color"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = theme.textPrimary
             )
@@ -728,7 +860,7 @@ private fun WidgetCustomColorPicker(
             )
         }
 
-        // 8 Preset Swatches
+        // 8 Preset Swatches (immediate commit on tap)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -747,7 +879,7 @@ private fun WidgetCustomColorPicker(
                             color = if (isSelected) theme.textPrimary else theme.panelBorder,
                             shape = CircleShape
                         )
-                        .clickable { onSelectColor(preset) }
+                        .clickable { onCommitColor(preset) }
                         .testTag("widget_swatch_$idx"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -763,7 +895,7 @@ private fun WidgetCustomColorPicker(
             }
         }
 
-        // Interactive HSV Spectrum Sliders
+        // Interactive HSV Spectrum Sliders (local draft on drag, commit on release)
         val hueSpectrum = remember {
             listOf(
                 Color.Red,
@@ -776,7 +908,11 @@ private fun WidgetCustomColorPicker(
             )
         }
         Text(
-            text = if (isRtl) "طیف رنگ" else "Hue",
+            text = when (language) {
+                AppLanguage.PERSIAN -> "طیف رنگ"
+                AppLanguage.ARABIC -> "تدرّج اللون"
+                AppLanguage.ENGLISH -> "Hue"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = theme.textMuted
         )
@@ -791,7 +927,10 @@ private fun WidgetCustomColorPicker(
             value = hue,
             onValueChange = {
                 hue = it
-                onSelectColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+                onDraftColorChange(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+            },
+            onValueChangeFinished = {
+                onCommitColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
             },
             valueRange = 0f..360f,
             colors = SliderDefaults.colors(
@@ -808,7 +947,11 @@ private fun WidgetCustomColorPicker(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isRtl) "غلظت رنگ" else "Saturation",
+                    text = when (language) {
+                        AppLanguage.PERSIAN -> "غلظت رنگ"
+                        AppLanguage.ARABIC -> "تشبّع اللون"
+                        AppLanguage.ENGLISH -> "Saturation"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = theme.textMuted
                 )
@@ -816,7 +959,10 @@ private fun WidgetCustomColorPicker(
                     value = sat,
                     onValueChange = {
                         sat = it
-                        onSelectColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+                        onDraftColorChange(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+                    },
+                    onValueChangeFinished = {
+                        onCommitColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
@@ -829,7 +975,11 @@ private fun WidgetCustomColorPicker(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isRtl) "روشنایی" else "Brightness",
+                    text = when (language) {
+                        AppLanguage.PERSIAN -> "روشنایی"
+                        AppLanguage.ARABIC -> "السطوع"
+                        AppLanguage.ENGLISH -> "Brightness"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = theme.textMuted
                 )
@@ -837,7 +987,10 @@ private fun WidgetCustomColorPicker(
                     value = value,
                     onValueChange = {
                         value = it
-                        onSelectColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+                        onDraftColorChange(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+                    },
+                    onValueChangeFinished = {
+                        onCommitColor(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
                     },
                     valueRange = 0.12f..1f,
                     colors = SliderDefaults.colors(

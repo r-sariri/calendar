@@ -10,13 +10,60 @@ import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
 
-enum class PrayerMethod(val fajrAngle: Double, val maghribAngle: Double) {
+enum class PrayerMethod(
+    val fajrAngle: Double,
+    val maghribAngle: Double,
+    val ishaAngle: Double,
+    val ishaMinutesAfterSunset: Double? = null
+) {
     /** Institute of Geophysics, University of Tehran */
-    TEHRAN(fajrAngle = 17.7, maghribAngle = 4.5)
+    TEHRAN(fajrAngle = 17.7, maghribAngle = 4.5, ishaAngle = 14.0),
+    /** Umm al-Qura University, Makkah (Saudi Arabia & Gulf) */
+    UMM_AL_QURA(fajrAngle = 18.5, maghribAngle = 0.833, ishaAngle = 0.0, ishaMinutesAfterSunset = 90.0),
+    /** Diyanet İşleri Başkanlığı (Turkey) */
+    DIYANET(fajrAngle = 18.0, maghribAngle = 0.833, ishaAngle = 17.0),
+    /** Egyptian General Authority of Survey (Egypt & Middle East) */
+    EGYPTIAN(fajrAngle = 19.5, maghribAngle = 0.833, ishaAngle = 17.5),
+    /** Islamic Society of North America (North America) */
+    ISNA(fajrAngle = 15.0, maghribAngle = 0.833, ishaAngle = 15.0),
+    /** Muslim World League (Global default) */
+    MWL(fajrAngle = 18.0, maghribAngle = 0.833, ishaAngle = 17.0);
+
+    fun localizedName(lang: AppLanguage): String = when (this) {
+        TEHRAN -> when (lang) {
+            AppLanguage.PERSIAN -> "مؤسسه ژئوفیزیک تهران"
+            AppLanguage.ARABIC -> "معهد الجيوفيزياء بطهران"
+            AppLanguage.ENGLISH -> "Tehran University"
+        }
+        UMM_AL_QURA -> when (lang) {
+            AppLanguage.PERSIAN -> "ام‌القری (مکه)"
+            AppLanguage.ARABIC -> "أم القرى (مكة)"
+            AppLanguage.ENGLISH -> "Umm al-Qura"
+        }
+        DIYANET -> when (lang) {
+            AppLanguage.PERSIAN -> "دیانت ترکیه"
+            AppLanguage.ARABIC -> "رئاسة الشؤون الدينية التركية"
+            AppLanguage.ENGLISH -> "Diyanet (Turkey)"
+        }
+        EGYPTIAN -> when (lang) {
+            AppLanguage.PERSIAN -> "هیئت مساحی مصر"
+            AppLanguage.ARABIC -> "الهيئة المصرية العامة للمساحة"
+            AppLanguage.ENGLISH -> "Egyptian Authority"
+        }
+        ISNA -> when (lang) {
+            AppLanguage.PERSIAN -> "انجمن اسلامی آمریکای شمالی (ISNA)"
+            AppLanguage.ARABIC -> "الجمعية الإسلامية لأمريكا الشمالية"
+            AppLanguage.ENGLISH -> "ISNA (North America)"
+        }
+        MWL -> when (lang) {
+            AppLanguage.PERSIAN -> "رابطه عالم اسلامی (MWL)"
+            AppLanguage.ARABIC -> "رابطة العالم الإسلامي"
+            AppLanguage.ENGLISH -> "Muslim World League"
+        }
+    }
 }
 
 enum class TimezoneMode {
@@ -61,9 +108,8 @@ object PrayerTimeCalculator {
 
     private fun dSin(d: Double): Double = sin(d * DEG_TO_RAD)
     private fun dCos(d: Double): Double = cos(d * DEG_TO_RAD)
-    private fun dTan(d: Double): Double = tan(d * DEG_TO_RAD)
-    private fun dAsin(x: Double): Double = asin(x.coerceIn(-1.0, 1.0)) * RAD_TO_DEG
     private fun dAcos(x: Double): Double = acos(x.coerceIn(-1.0, 1.0)) * RAD_TO_DEG
+    private fun dAsin(x: Double): Double = asin(x.coerceIn(-1.0, 1.0)) * RAD_TO_DEG
     private fun dAtan2(y: Double, x: Double): Double = atan2(y, x) * RAD_TO_DEG
 
     private fun fixAngle(a: Double): Double {
@@ -78,11 +124,48 @@ object PrayerTimeCalculator {
         return r
     }
 
-    /**
-     * Resolves UTC offset in hours for a given Gregorian date, handling Iran's post-2023 no-DST law
-     * explicitly so outdated device tzdata never introduces a spurious 1-hour shift.
-     */
-    fun resolveTimezoneOffsetHours(date: GregorianDate, mode: TimezoneMode): Double {
+    fun resolveAutoMethod(countryCode: String?, latitude: Double, longitude: Double): PrayerMethod {
+        val code = countryCode?.trim()?.uppercase()
+        if (!code.isNullOrEmpty()) {
+            return when (code) {
+                "IR" -> PrayerMethod.TEHRAN
+                "SA", "AE", "QA", "KW", "BH", "OM", "YE" -> PrayerMethod.UMM_AL_QURA
+                "TR" -> PrayerMethod.DIYANET
+                "EG", "IQ", "JO", "LB", "SY", "PS", "SD", "LY" -> PrayerMethod.EGYPTIAN
+                "US", "CA", "MX" -> PrayerMethod.ISNA
+                else -> PrayerMethod.MWL
+            }
+        }
+        return when {
+            latitude in 25.0..39.8 && longitude in 44.0..63.4 -> PrayerMethod.TEHRAN
+            latitude in 12.0..32.0 && longitude in 34.5..60.0 -> PrayerMethod.UMM_AL_QURA
+            latitude in 35.8..42.1 && longitude in 26.0..44.8 -> PrayerMethod.DIYANET
+            latitude in 22.0..37.2 && longitude in 11.5..48.8 -> PrayerMethod.EGYPTIAN
+            latitude in 15.0..72.0 && longitude in -170.0..-50.0 -> PrayerMethod.ISNA
+            else -> PrayerMethod.MWL
+        }
+    }
+
+    fun resolveTimezoneOffsetHours(date: GregorianDate, mode: TimezoneMode): Double =
+        resolveTimezoneOffsetHours(date, mode, timezoneId = null)
+
+    fun resolveTimezoneOffsetHours(
+        date: GregorianDate,
+        mode: TimezoneMode,
+        timezoneId: String? = null
+    ): Double {
+        if (!timezoneId.isNullOrBlank()) {
+            if (timezoneId.equals("Asia/Tehran", ignoreCase = true)) {
+                return resolveIranOffsetHours(date)
+            }
+            val tz = TimeZone.getTimeZone(timezoneId)
+            val cal = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(date.year, date.month - 1, date.day, 12, 0, 0)
+            }
+            return tz.getOffset(cal.timeInMillis) / 3_600_000.0
+        }
+
         return when (mode) {
             TimezoneMode.IRST_330 -> 3.5
             TimezoneMode.IRDT_430 -> 4.5
@@ -91,19 +174,20 @@ object PrayerTimeCalculator {
                 cal.set(date.year, date.month - 1, date.day, 12, 0, 0)
                 TimeZone.getDefault().getOffset(cal.timeInMillis) / 3_600_000.0
             }
-            TimezoneMode.AUTO_TEHRAN -> {
-                // Iran permanently ended Daylight Saving Time on 1 Farvardin 1402 (2023-03-21)
-                val j = CalendarMath.jdnToJalali(CalendarMath.gregorianToJdn(date.year, date.month, date.day))
-                if (j.year >= 1402) {
-                    3.5
-                } else if (j.year in 1387..1401) {
-                    // Historical Iran DST (2 Farvardin through 30 Shahrivar)
-                    val isDst = (j.month == 1 && j.day >= 2) || (j.month in 2..6)
-                    if (isDst) 4.5 else 3.5
-                } else {
-                    3.5
-                }
-            }
+            TimezoneMode.AUTO_TEHRAN -> resolveIranOffsetHours(date)
+        }
+    }
+
+    private fun resolveIranOffsetHours(date: GregorianDate): Double {
+        // Iran permanently ended Daylight Saving Time on 1 Farvardin 1402 (2023-03-21)
+        val j = CalendarMath.jdnToJalali(CalendarMath.gregorianToJdn(date.year, date.month, date.day))
+        return if (j.year >= 1402) {
+            3.5
+        } else if (j.year in 1387..1401) {
+            val isDst = (j.month == 1 && j.day >= 2) || (j.month in 2..6)
+            if (isDst) 4.5 else 3.5
+        } else {
+            3.5
         }
     }
 
@@ -149,18 +233,15 @@ object PrayerTimeCalculator {
         tzOffsetHours: Double,
         method: PrayerMethod
     ): DailyPrayerTimes {
-        // Julian date at 0h UT
         val jdn = CalendarMath.gregorianToJdn(date.year, date.month, date.day)
         val jd0 = jdn.toDouble() - 0.5 - longitude / 360.0
 
-        // Iterative refinement (matching Adhan / PrayTimes accuracy)
         var fajr = 5.0 / 24.0
         var sunrise = 6.0 / 24.0
         var dhuhr = 12.0 / 24.0
         var sunset = 18.0 / 24.0
         var maghrib = 18.5 / 24.0
 
-        // Horizon angle with atmospheric refraction (0.833 deg)
         val horizonAngle = 0.833
 
         repeat(2) {
@@ -168,7 +249,11 @@ object PrayerTimeCalculator {
             sunrise = computeSunAngleTime(jd0, latitude, horizonAngle, sunrise, isMorning = true) / 24.0
             dhuhr = computeMidDay(jd0, dhuhr) / 24.0
             sunset = computeSunAngleTime(jd0, latitude, horizonAngle, sunset, isMorning = false) / 24.0
-            maghrib = computeSunAngleTime(jd0, latitude, method.maghribAngle, maghrib, isMorning = false) / 24.0
+            maghrib = if (method == PrayerMethod.TEHRAN) {
+                computeSunAngleTime(jd0, latitude, method.maghribAngle, maghrib, isMorning = false) / 24.0
+            } else {
+                sunset + (2.0 / (24.0 * 60.0)) // Sunni Maghrib = shortly after sunset
+            }
         }
 
         val shift = tzOffsetHours - longitude / 15.0
@@ -184,7 +269,7 @@ object PrayerTimeCalculator {
             dhuhrMinutes = dhuhrH * 60.0,
             sunsetMinutes = sunsetH * 60.0,
             maghribMinutes = maghribH * 60.0,
-            midnightMinutes = 0.0 // filled using next day's Fajr
+            midnightMinutes = 0.0
         )
     }
 
@@ -193,19 +278,20 @@ object PrayerTimeCalculator {
         latitude: Double,
         longitude: Double,
         method: PrayerMethod,
-        timezoneMode: TimezoneMode
+        timezoneMode: TimezoneMode,
+        timezoneId: String? = null
     ): DailyPrayerTimes {
-        val tz = resolveTimezoneOffsetHours(date, timezoneMode)
+        val tz = resolveTimezoneOffsetHours(date, timezoneMode, timezoneId)
         val today = computeDayHours(date, latitude, longitude, tz, method)
 
-        // Islamic midnight = exact midpoint between today's Maghrib and next day's Fajr
         val nextJdn = CalendarMath.gregorianToJdn(date.year, date.month, date.day) + 1
         val nextDate = CalendarMath.jdnToGregorian(nextJdn)
-        val nextTz = resolveTimezoneOffsetHours(nextDate, timezoneMode)
+        val nextTz = resolveTimezoneOffsetHours(nextDate, timezoneMode, timezoneId)
         val tomorrow = computeDayHours(nextDate, latitude, longitude, nextTz, method)
 
-        val nightDuration = (24.0 * 60.0 - today.maghribMinutes) + tomorrow.fajrMinutes
-        val midnight = (today.maghribMinutes + nightDuration / 2.0) % (24.0 * 60.0)
+        val nightStart = if (method == PrayerMethod.TEHRAN) today.maghribMinutes else today.sunsetMinutes
+        val nightDuration = (24.0 * 60.0 - nightStart) + tomorrow.fajrMinutes
+        val midnight = (nightStart + nightDuration / 2.0) % (24.0 * 60.0)
 
         return today.copy(midnightMinutes = midnight)
     }
@@ -232,7 +318,6 @@ object PrayerTimeCalculator {
             PrayerSlot.MIDNIGHT to times.midnightMinutes
         )
 
-        // Handle midnight wrapping smoothly if midnight is after 00:00 (e.g. 00:15) vs before 24:00 (23:45)
         val upcoming = ordered
             .map { (slot, mins) ->
                 val diff = if (mins > nowMinutesOfDay) mins - nowMinutesOfDay else (mins + 1440.0) - nowMinutesOfDay
@@ -271,8 +356,6 @@ object PrayerTimeCalculator {
         val upcomingToday = todayOrdered
             .mapNotNull { (slot, mins) ->
                 val targetSec = kotlin.math.round(mins * 60.0).toLong()
-                // Note: if midnight wrapped past 24:00 into early morning (e.g. < 03:00) while now is evening (>= 12:00),
-                // midnight belongs to tonight (+86400s). Otherwise if targetSec > nowSecondsOfDay, it's ahead today.
                 val adjustedSec = if (slot == PrayerSlot.MIDNIGHT && mins < 180.0 && nowSecondsOfDay >= 12 * 3600) {
                     targetSec + 86400L
                 } else {
@@ -291,7 +374,6 @@ object PrayerTimeCalculator {
             )
         }
 
-        // Past all today's slots (including Islamic midnight): count down to tomorrow's Fajr
         val tomorrowFajrSec = kotlin.math.round(tomorrowFajrMinutes * 60.0).toLong() + 86400L
         val diff = (tomorrowFajrSec - nowSecondsOfDay).coerceAtLeast(0L)
         return NextPrayerCountdown(
@@ -312,24 +394,76 @@ object PrayerTimeCalculator {
 
     fun formatCountdown(secondsUntil: Long, digitStyle: DigitStyle, lang: AppLanguage): String {
         val digits = formatCountdownHMS(secondsUntil, digitStyle)
-        return if (lang == AppLanguage.PERSIAN) "$digits مانده" else "$digits left"
+        return when (lang) {
+            AppLanguage.PERSIAN -> "$digits مانده"
+            AppLanguage.ARABIC -> "المتبقي $digits"
+            AppLanguage.ENGLISH -> "$digits left"
+        }
     }
 
     fun slotLabel(slot: PrayerSlot, lang: AppLanguage): String = when (slot) {
-        PrayerSlot.FAJR -> if (lang == AppLanguage.PERSIAN) "اذان صبح" else "Fajr"
-        PrayerSlot.SUNRISE -> if (lang == AppLanguage.PERSIAN) "طلوع آفتاب" else "Sunrise"
-        PrayerSlot.DHUHR -> if (lang == AppLanguage.PERSIAN) "اذان ظهر" else "Dhuhr"
-        PrayerSlot.SUNSET -> if (lang == AppLanguage.PERSIAN) "غروب آفتاب" else "Sunset"
-        PrayerSlot.MAGHRIB -> if (lang == AppLanguage.PERSIAN) "اذان مغرب" else "Maghrib"
-        PrayerSlot.MIDNIGHT -> if (lang == AppLanguage.PERSIAN) "نیمه شب شرعی" else "Midnight"
+        PrayerSlot.FAJR -> when (lang) {
+            AppLanguage.PERSIAN -> "اذان صبح"
+            AppLanguage.ARABIC -> "الفجر"
+            AppLanguage.ENGLISH -> "Fajr"
+        }
+        PrayerSlot.SUNRISE -> when (lang) {
+            AppLanguage.PERSIAN -> "طلوع آفتاب"
+            AppLanguage.ARABIC -> "الشروق"
+            AppLanguage.ENGLISH -> "Sunrise"
+        }
+        PrayerSlot.DHUHR -> when (lang) {
+            AppLanguage.PERSIAN -> "اذان ظهر"
+            AppLanguage.ARABIC -> "الظهر"
+            AppLanguage.ENGLISH -> "Dhuhr"
+        }
+        PrayerSlot.SUNSET -> when (lang) {
+            AppLanguage.PERSIAN -> "غروب آفتاب"
+            AppLanguage.ARABIC -> "الغروب"
+            AppLanguage.ENGLISH -> "Sunset"
+        }
+        PrayerSlot.MAGHRIB -> when (lang) {
+            AppLanguage.PERSIAN -> "اذان مغرب"
+            AppLanguage.ARABIC -> "المغرب"
+            AppLanguage.ENGLISH -> "Maghrib"
+        }
+        PrayerSlot.MIDNIGHT -> when (lang) {
+            AppLanguage.PERSIAN -> "نیمه شب شرعی"
+            AppLanguage.ARABIC -> "منتصف الليل"
+            AppLanguage.ENGLISH -> "Midnight"
+        }
     }
 
     fun slotShortLabel(slot: PrayerSlot, lang: AppLanguage): String = when (slot) {
-        PrayerSlot.FAJR -> if (lang == AppLanguage.PERSIAN) "صبح" else "Fajr"
-        PrayerSlot.SUNRISE -> if (lang == AppLanguage.PERSIAN) "طلوع" else "Sunrise"
-        PrayerSlot.DHUHR -> if (lang == AppLanguage.PERSIAN) "ظهر" else "Dhuhr"
-        PrayerSlot.SUNSET -> if (lang == AppLanguage.PERSIAN) "غروب" else "Sunset"
-        PrayerSlot.MAGHRIB -> if (lang == AppLanguage.PERSIAN) "مغرب" else "Maghrib"
-        PrayerSlot.MIDNIGHT -> if (lang == AppLanguage.PERSIAN) "نیمه‌شب" else "Midnight"
+        PrayerSlot.FAJR -> when (lang) {
+            AppLanguage.PERSIAN -> "صبح"
+            AppLanguage.ARABIC -> "الفجر"
+            AppLanguage.ENGLISH -> "Fajr"
+        }
+        PrayerSlot.SUNRISE -> when (lang) {
+            AppLanguage.PERSIAN -> "طلوع"
+            AppLanguage.ARABIC -> "الشروق"
+            AppLanguage.ENGLISH -> "Sunrise"
+        }
+        PrayerSlot.DHUHR -> when (lang) {
+            AppLanguage.PERSIAN -> "ظهر"
+            AppLanguage.ARABIC -> "الظهر"
+            AppLanguage.ENGLISH -> "Dhuhr"
+        }
+        PrayerSlot.SUNSET -> when (lang) {
+            AppLanguage.PERSIAN -> "غروب"
+            AppLanguage.ARABIC -> "الغروب"
+            AppLanguage.ENGLISH -> "Sunset"
+        }
+        PrayerSlot.MAGHRIB -> when (lang) {
+            AppLanguage.PERSIAN -> "مغرب"
+            AppLanguage.ARABIC -> "المغرب"
+            AppLanguage.ENGLISH -> "Maghrib"
+        }
+        PrayerSlot.MIDNIGHT -> when (lang) {
+            AppLanguage.PERSIAN -> "نیمه‌شب"
+            AppLanguage.ARABIC -> "المنتصف"
+            AppLanguage.ENGLISH -> "Midnight"
+        }
     }
 }

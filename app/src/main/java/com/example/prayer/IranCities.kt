@@ -1,5 +1,8 @@
 package com.example.prayer
 
+import android.content.Context
+import com.example.calendar.AppLanguage
+import org.json.JSONArray
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -15,6 +18,34 @@ data class IranCity(
     val longitude: Double,
     val elevationMeters: Int
 )
+
+data class GlobalCity(
+    val id: String,
+    val nameFa: String,
+    val nameAr: String,
+    val nameEn: String,
+    val regionOrCountryFa: String,
+    val regionOrCountryAr: String,
+    val regionOrCountryEn: String,
+    val countryCode: String,
+    val latitude: Double,
+    val longitude: Double,
+    val elevationMeters: Int,
+    val timezoneId: String,
+    val isIran: Boolean
+) {
+    fun localizedName(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> nameFa
+        AppLanguage.ARABIC -> nameAr
+        AppLanguage.ENGLISH -> nameEn
+    }
+
+    fun localizedRegionOrCountry(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> regionOrCountryFa
+        AppLanguage.ARABIC -> regionOrCountryAr
+        AppLanguage.ENGLISH -> regionOrCountryEn
+    }
+}
 
 object IranCities {
     val all: List<IranCity> = listOf(
@@ -66,26 +97,23 @@ object IranCities {
     fun findById(id: String): IranCity = all.firstOrNull { it.id == id } ?: all.first()
 
     /**
-     * Normalizes Arabic/Persian variants (ي/ی, ك/ک, ة/ه, ZWNJ, diacritics) for accurate Persian search.
+     * Normalizes Arabic/Persian variants (ي/ی, ك/ک, ة/ه, ZWNJ, diacritics) for accurate search.
      */
     fun normalizePersian(text: String): String {
         val sb = StringBuilder(text.length)
         for (ch in text.trim().lowercase()) {
             when (ch) {
-                '\u064A', '\u0626', '\u06D2' -> sb.append('\u06CC') // Arabic Yeh -> Farsi Yeh
-                '\u0643' -> sb.append('\u06A9') // Arabic Kaf -> Persian Keheh
-                '\u0629' -> sb.append('\u0647') // Teh Marbuta -> Heh
-                '\u0622', '\u0623', '\u0625' -> sb.append('\u0627') // Alef variants -> Alef
-                '\u200C', '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652' -> { /* strip */ }
+                '\u064A', '\u0626', '\u06D2', '\u0649' -> sb.append('\u06CC')
+                '\u0643' -> sb.append('\u06A9')
+                '\u0629' -> sb.append('\u0647')
+                '\u0622', '\u0623', '\u0625' -> sb.append('\u0627')
+                '\u200C', '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652' -> Unit
                 else -> sb.append(ch)
             }
         }
         return sb.toString()
     }
 
-    /**
-     * Finds the nearest bundled city within maxDistanceKm (default 90 km). Returns null if farther away.
-     */
     fun findNearestCity(lat: Double, lon: Double, maxDistanceKm: Double = 90.0): IranCity? {
         var best: IranCity? = null
         var bestDist = Double.MAX_VALUE
@@ -99,7 +127,7 @@ object IranCities {
         return if (bestDist <= maxDistanceKm) best else null
     }
 
-    private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    internal fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6371.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
@@ -107,5 +135,110 @@ object IranCities {
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2) * sin(dLon / 2)
         return 2 * r * atan2(sqrt(a), sqrt(1 - a))
+    }
+}
+
+object WorldCities {
+    private val iranGlobalCities: List<GlobalCity> by lazy {
+        IranCities.all.map { c ->
+            GlobalCity(
+                id = c.id,
+                nameFa = c.nameFa,
+                nameAr = c.nameFa, // Iranian city names are identical in Arabic script
+                nameEn = c.nameEn,
+                regionOrCountryFa = c.provinceFa,
+                regionOrCountryAr = "إيران • ${c.provinceFa}",
+                regionOrCountryEn = "Iran • ${c.provinceEn}",
+                countryCode = "IR",
+                latitude = c.latitude,
+                longitude = c.longitude,
+                elevationMeters = c.elevationMeters,
+                timezoneId = "Asia/Tehran",
+                isIran = true
+            )
+        }
+    }
+
+    @Volatile
+    private var cachedInternational: List<GlobalCity>? = null
+
+    fun ensureLoaded(context: Context): List<GlobalCity> {
+        cachedInternational?.let { return iranGlobalCities + it }
+        synchronized(this) {
+            cachedInternational?.let { return iranGlobalCities + it }
+            val loaded = runCatching {
+                val raw = context.assets.open("world_cities.json").bufferedReader().use { it.readText() }
+                val arr = JSONArray(raw)
+                buildList(arr.length()) {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        add(
+                            GlobalCity(
+                                id = obj.getString("id"),
+                                nameFa = obj.getString("nameFa"),
+                                nameAr = obj.getString("nameAr"),
+                                nameEn = obj.getString("nameEn"),
+                                regionOrCountryFa = obj.getString("countryFa"),
+                                regionOrCountryAr = obj.getString("countryAr"),
+                                regionOrCountryEn = obj.getString("countryEn"),
+                                countryCode = obj.getString("countryCode"),
+                                latitude = obj.getDouble("lat"),
+                                longitude = obj.getDouble("lon"),
+                                elevationMeters = obj.optInt("elev", 0),
+                                timezoneId = obj.getString("tz"),
+                                isIran = false
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+            cachedInternational = loaded
+            return iranGlobalCities + loaded
+        }
+    }
+
+    fun all(context: Context? = null): List<GlobalCity> =
+        if (context != null) ensureLoaded(context) else iranGlobalCities + cachedInternational.orEmpty()
+
+    fun iranOnly(): List<GlobalCity> = iranGlobalCities
+
+    fun internationalOnly(context: Context? = null): List<GlobalCity> =
+        (if (context != null) ensureLoaded(context) else all()).filterNot { it.isIran }
+
+    fun findById(id: String, context: Context? = null): GlobalCity =
+        all(context).firstOrNull { it.id == id } ?: iranGlobalCities.first()
+
+    fun findByIdOrNull(id: String, context: Context? = null): GlobalCity? =
+        all(context).firstOrNull { it.id == id }
+
+    fun findNearestCity(
+        lat: Double,
+        lon: Double,
+        maxDistanceKm: Double = 120.0,
+        context: Context? = null
+    ): GlobalCity? {
+        var best: GlobalCity? = null
+        var bestDist = Double.MAX_VALUE
+        for (city in all(context)) {
+            val d = IranCities.haversineKm(lat, lon, city.latitude, city.longitude)
+            if (d < bestDist) {
+                bestDist = d
+                best = city
+            }
+        }
+        return if (bestDist <= maxDistanceKm) best else null
+    }
+
+    fun search(query: String, cities: List<GlobalCity>): List<GlobalCity> {
+        val q = IranCities.normalizePersian(query)
+        if (q.isEmpty()) return cities
+        return cities.filter { c ->
+            IranCities.normalizePersian(c.nameFa).contains(q) ||
+                IranCities.normalizePersian(c.nameAr).contains(q) ||
+                c.nameEn.contains(q, ignoreCase = true) ||
+                IranCities.normalizePersian(c.regionOrCountryFa).contains(q) ||
+                IranCities.normalizePersian(c.regionOrCountryAr).contains(q) ||
+                c.regionOrCountryEn.contains(q, ignoreCase = true)
+        }
     }
 }

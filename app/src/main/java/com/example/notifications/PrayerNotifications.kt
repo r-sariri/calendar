@@ -16,6 +16,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -26,11 +28,15 @@ import com.example.MainActivity
 import com.example.R
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.calendar.CalendarSystem
 import com.example.calendar.HijriCalendarType
 import com.example.data.EventsRepository
 import com.example.data.PersonalEvent
+import com.example.data.PinnedCountdown
 import com.example.data.SettingsRepository
 import com.example.data.UserSettings
+import com.example.data.WidgetTextScale
+import com.example.i18n.AppStrings
 import com.example.prayer.DailyPrayerTimes
 import com.example.prayer.PrayerSlot
 import com.example.prayer.PrayerTimeCalculator
@@ -145,7 +151,8 @@ object PrayerAlarmScheduler {
     fun syncAlarms(
         context: Context,
         settings: UserSettings,
-        personalEvents: List<PersonalEvent> = emptyList()
+        personalEvents: List<PersonalEvent> = emptyList(),
+        pinnedCountdowns: List<PinnedCountdown> = emptyList()
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         notifiedSlots.forEachIndexed { idx, _ ->
@@ -174,13 +181,33 @@ object PrayerAlarmScheduler {
             }
         }
 
+        for (req in 5300..5320) {
+            val cancelIntent = Intent(context, PrayerAlarmReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                context,
+                req,
+                cancelIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+            }
+        }
+
         if (!settings.notificationsEnabled) return
         ensureChannel(context)
 
         val themeAccent = MahnegarThemes.byId(settings.selectedThemeId).widgetAccentHex
         val (lat, lon) = settings.activeCoordinates()
         val g = CalendarMath.todayGregorian()
-        val times = PrayerTimeCalculator.calculate(g, lat, lon, settings.prayerMethod, settings.timezoneMode)
+        val times = PrayerTimeCalculator.calculate(
+            date = g,
+            latitude = lat,
+            longitude = lon,
+            method = settings.prayerMethod,
+            timezoneMode = settings.timezoneMode,
+            timezoneId = settings.activeTimezoneId()
+        )
         val now = Calendar.getInstance()
 
         notifiedSlots.forEachIndexed { idx, slot ->
@@ -199,15 +226,11 @@ object PrayerAlarmScheduler {
 
             val label = PrayerTimeCalculator.slotLabel(slot, settings.language)
             val formattedTime = PrayerTimeCalculator.formatTime24h(mins, settings.digitStyle)
-            val title = if (settings.language == AppLanguage.PERSIAN) {
-                "${AppConstants.APP_NAME_FA} • $label"
-            } else {
-                "${AppConstants.APP_NAME_EN} • $label"
-            }
-            val body = if (settings.language == AppLanguage.PERSIAN) {
-                "زمان $label ($formattedTime) فرا رسید"
-            } else {
-                "$label time ($formattedTime) has arrived"
+            val title = "${AppConstants.appNameShort(settings.language)} • $label"
+            val body = when (settings.language) {
+                AppLanguage.PERSIAN -> "زمان $label ($formattedTime) فرا رسید"
+                AppLanguage.ARABIC -> "حان وقت $label ($formattedTime)"
+                AppLanguage.ENGLISH -> "$label time ($formattedTime) has arrived"
             }
 
             val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
@@ -251,10 +274,10 @@ object PrayerAlarmScheduler {
                     putExtra(PrayerAlarmReceiver.EXTRA_TITLE, "${ev.type.emoji} ${ev.title}")
                     putExtra(
                         PrayerAlarmReceiver.EXTRA_BODY,
-                        if (settings.language == AppLanguage.PERSIAN) {
-                            "یادآوری رویداد امروز (${CalendarMath.formatDigits(timeStr, settings.digitStyle)})"
-                        } else {
-                            "Event reminder today ($timeStr)"
+                        when (settings.language) {
+                            AppLanguage.PERSIAN -> "یادآوری رویداد امروز (${CalendarMath.formatDigits(timeStr, settings.digitStyle)})"
+                            AppLanguage.ARABIC -> "تذكير بحدث اليوم (${CalendarMath.formatDigits(timeStr, settings.digitStyle)})"
+                            AppLanguage.ENGLISH -> "Event reminder today ($timeStr)"
                         }
                     )
                     putExtra(PrayerAlarmReceiver.EXTRA_ID, req)
@@ -279,10 +302,10 @@ object PrayerAlarmScheduler {
                         putExtra(PrayerAlarmReceiver.EXTRA_TITLE, "${ev.type.emoji} ${ev.title}")
                         putExtra(
                             PrayerAlarmReceiver.EXTRA_BODY,
-                            if (settings.language == AppLanguage.PERSIAN) {
-                                "یادآوری: فردا روز این رویداد است"
-                            } else {
-                                "Reminder: tomorrow is this event"
+                            when (settings.language) {
+                                AppLanguage.PERSIAN -> "یادآوری: فردا روز این رویداد است"
+                                AppLanguage.ARABIC -> "تذكير: غدًا موعد هذا الحدث"
+                                AppLanguage.ENGLISH -> "Reminder: tomorrow is this event"
                             }
                         )
                         putExtra(PrayerAlarmReceiver.EXTRA_ID, req)
@@ -296,6 +319,69 @@ object PrayerAlarmScheduler {
                     )
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, beforeCal.timeInMillis, pi)
                 }
+            }
+        }
+
+        // Schedule pinned countdown reminders (day-before and 08:30 day-of)
+        var cdReqCode = 5300
+        pinnedCountdowns.forEach { cd ->
+            if (cdReqCode > 5318) return@forEach
+            val nextJdn = cd.nextOccurrenceJdn(
+                fromJdn = todayJdn,
+                hijriOffset = AppConstants.HIJRI_OFFSET,
+                hijriType = HijriCalendarType.UMALQURA
+            ) ?: return@forEach
+            val occGreg = CalendarMath.jdnToGregorian(nextJdn)
+            val dayOfCal = Calendar.getInstance().apply {
+                set(occGreg.year, occGreg.month - 1, occGreg.day, 8, 30, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (dayOfCal.timeInMillis > now.timeInMillis) {
+                val req = cdReqCode++
+                val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                    putExtra(PrayerAlarmReceiver.EXTRA_TITLE, "⏳ ${cd.title}")
+                    putExtra(
+                        PrayerAlarmReceiver.EXTRA_BODY,
+                        when (settings.language) {
+                            AppLanguage.PERSIAN -> "امروز روز این مناسبت شمارش معکوس است!"
+                            AppLanguage.ARABIC -> "اليوم هو موعد هذا العد التنازلي!"
+                            AppLanguage.ENGLISH -> "Today is your pinned countdown date!"
+                        }
+                    )
+                    putExtra(PrayerAlarmReceiver.EXTRA_ID, req)
+                    putExtra(PrayerAlarmReceiver.EXTRA_COLOR, themeAccent)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    req,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dayOfCal.timeInMillis, pi)
+            }
+            val beforeCal = (dayOfCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+            if (beforeCal.timeInMillis > now.timeInMillis && cdReqCode <= 5320) {
+                val req = cdReqCode++
+                val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                    putExtra(PrayerAlarmReceiver.EXTRA_TITLE, "⏳ ${cd.title}")
+                    putExtra(
+                        PrayerAlarmReceiver.EXTRA_BODY,
+                        when (settings.language) {
+                            AppLanguage.PERSIAN -> "فردا (${CalendarMath.formatInt(1, settings.digitStyle)} روز مانده) تا این مناسبت"
+                            AppLanguage.ARABIC -> "غدًا (${CalendarMath.formatInt(1, settings.digitStyle)} يوم متبقٍ) حتى ${cd.title}"
+                            AppLanguage.ENGLISH -> "1 day remaining until ${cd.title}"
+                        }
+                    )
+                    putExtra(PrayerAlarmReceiver.EXTRA_ID, req)
+                    putExtra(PrayerAlarmReceiver.EXTRA_COLOR, themeAccent)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    req,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, beforeCal.timeInMillis, pi)
             }
         }
     }
@@ -352,22 +438,30 @@ object StatusWidgetNotifier {
         val dayNumberLabel: String,
         val monthLabel: String,
         val countdownSummary: String,
-        val subDatesLine: String,
+        val nextTwoLine: String,
         val prayerTimes: DailyPrayerTimes,
         val nextSlot: PrayerSlot,
         val secondsUntilMidnight: Long
     )
 
+    private val orderedPrayerSlots = listOf(
+        PrayerSlot.FAJR,
+        PrayerSlot.SUNRISE,
+        PrayerSlot.DHUHR,
+        PrayerSlot.SUNSET,
+        PrayerSlot.MAGHRIB,
+        PrayerSlot.MIDNIGHT
+    )
+
     private fun buildDailyPayload(settings: UserSettings): DailySummaryPayload {
         val todayJdn = CalendarMath.todayJdn()
-        val jalali = CalendarMath.jdnToJalali(todayJdn)
         val greg = CalendarMath.jdnToGregorian(todayJdn)
-        val hijri = CalendarMath.jdnToHijri(todayJdn, AppConstants.HIJRI_OFFSET, HijriCalendarType.UMALQURA)
         val (lat, lon) = settings.activeCoordinates()
-        val times = PrayerTimeCalculator.calculate(greg, lat, lon, settings.prayerMethod, settings.timezoneMode)
+        val tzId = settings.activeTimezoneId()
+        val times = PrayerTimeCalculator.calculate(greg, lat, lon, settings.prayerMethod, settings.timezoneMode, tzId)
 
         val nextGreg = CalendarMath.jdnToGregorian(todayJdn + 1)
-        val tomorrowTimes = PrayerTimeCalculator.calculate(nextGreg, lat, lon, settings.prayerMethod, settings.timezoneMode)
+        val tomorrowTimes = PrayerTimeCalculator.calculate(nextGreg, lat, lon, settings.prayerMethod, settings.timezoneMode, tzId)
         val cal = Calendar.getInstance()
         val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
         val secondsUntilMidnight = (86400L - nowSec + 2L).coerceAtLeast(30L)
@@ -379,33 +473,37 @@ object StatusWidgetNotifier {
         )
 
         val dow = CalendarMath.dayOfWeekSaturdayFirst(todayJdn)
-        val isRtl = settings.language == AppLanguage.PERSIAN
-        val weekdayLabel = if (isRtl) CalendarMath.weekdaysFaFull[dow] else CalendarMath.weekdaysEnShort[dow]
-        val dayNumberLabel = CalendarMath.formatInt(jalali.day, settings.digitStyle)
-        val monthLabel = if (isRtl) {
-            CalendarMath.jalaliMonthsFa[jalali.month - 1]
+        val lang = settings.language
+        val (_, activeMonth, activeDay) = CalendarSystem.fromJdn(settings.calendarType, todayJdn)
+        val weekdayLabel = if (lang.isRtl) {
+            CalendarMath.weekdaysFull(lang)[dow]
         } else {
-            CalendarMath.jalaliMonthsEn[jalali.month - 1]
+            CalendarMath.weekdaysShort(lang)[dow]
         }
-
-        val title = CalendarMath.formatFullJalali(jalali, todayJdn, settings.digitStyle, settings.language)
-        val hijriText = CalendarMath.formatHijriNumeric(hijri, settings.digitStyle)
-        val gregText = CalendarMath.formatDigits(CalendarMath.formatGregorianNumeric(greg), settings.digitStyle)
-        val secondLine = if (isRtl) {
-            "\u2066$hijriText\u2069 · \u2066$gregText\u2069"
-        } else {
-            "$hijriText · $gregText"
-        }
+        val dayNumberLabel = CalendarMath.formatInt(activeDay, settings.digitStyle)
+        val monthLabel = CalendarSystem.monthName(settings.calendarType, activeMonth, lang)
+        val title = CalendarSystem.formatFullDate(settings.calendarType, todayJdn, lang)
 
         val remainingMins = ((nextCountdown.secondsUntil + 59L) / 60L).coerceAtLeast(1L)
         val remH = CalendarMath.formatDigits("%02d".format(remainingMins / 60L), settings.digitStyle)
         val remM = CalendarMath.formatDigits("%02d".format(remainingMins % 60L), settings.digitStyle)
-        val nextLabel = PrayerTimeCalculator.slotLabel(nextCountdown.slot, settings.language)
-        val countdownSummary = if (isRtl) {
-            "$remH:$remM تا $nextLabel"
+        val nextLabel = PrayerTimeCalculator.slotLabel(nextCountdown.slot, lang)
+        val countdownSummary = AppStrings.forLanguage(lang).untilLabel("$remH:$remM", nextLabel)
+
+        val firstIdx = orderedPrayerSlots.indexOf(nextCountdown.slot).coerceAtLeast(0)
+        val firstSlot = orderedPrayerSlots[firstIdx]
+        val secondSlot = orderedPrayerSlots[(firstIdx + 1) % orderedPrayerSlots.size]
+        val firstMins = times.minutesFor(firstSlot)
+        val secondMins = if (firstIdx + 1 >= orderedPrayerSlots.size) {
+            tomorrowTimes.fajrMinutes
         } else {
-            "$remH:$remM until $nextLabel"
+            times.minutesFor(secondSlot)
         }
+        val firstName = PrayerTimeCalculator.slotShortLabel(firstSlot, lang)
+        val firstTime = PrayerTimeCalculator.formatTime24h(firstMins, settings.digitStyle)
+        val secondName = PrayerTimeCalculator.slotShortLabel(secondSlot, lang)
+        val secondTime = PrayerTimeCalculator.formatTime24h(secondMins, settings.digitStyle)
+        val nextTwoLine = "$firstName: $firstTime  •  $secondName: $secondTime"
 
         return DailySummaryPayload(
             title = title,
@@ -413,7 +511,7 @@ object StatusWidgetNotifier {
             dayNumberLabel = dayNumberLabel,
             monthLabel = monthLabel,
             countdownSummary = countdownSummary,
-            subDatesLine = secondLine,
+            nextTwoLine = nextTwoLine,
             prayerTimes = times,
             nextSlot = nextCountdown.slot,
             secondsUntilMidnight = secondsUntilMidnight
@@ -437,7 +535,7 @@ object StatusWidgetNotifier {
     ): Pair<RemoteViews, RemoteViews> {
         val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val isRtl = settings.language == AppLanguage.PERSIAN
+        val isRtl = settings.language.isRtl
 
         val primaryColor = if (isNight) 0xFFF8FAFC.toInt() else theme.widgetTextHex
         val mutedColor = if (isNight) 0xFFCBD5E1.toInt() else theme.widgetMutedHex
@@ -458,14 +556,6 @@ object StatusWidgetNotifier {
         val tileBitmap = createRoundedRectBitmap(widthPx = 144, heightPx = 144, radiusPx = 30f, fillColor = tileColor)
         val slotHighlightBitmap = createRoundedRectBitmap(widthPx = 120, heightPx = 88, radiusPx = 20f, fillColor = slotHighlightBgColor)
 
-        val orderedSlots = listOf(
-            PrayerSlot.FAJR,
-            PrayerSlot.SUNRISE,
-            PrayerSlot.DHUHR,
-            PrayerSlot.SUNSET,
-            PrayerSlot.MAGHRIB,
-            PrayerSlot.MIDNIGHT
-        )
         val slotBgIds = intArrayOf(
             R.id.notif_slot_bg_0,
             R.id.notif_slot_bg_1,
@@ -490,29 +580,135 @@ object StatusWidgetNotifier {
             R.id.notif_slot_time_4,
             R.id.notif_slot_time_5
         )
+        val gridSlotBgIds = intArrayOf(
+            R.id.notif_grid_slot_bg_0,
+            R.id.notif_grid_slot_bg_1,
+            R.id.notif_grid_slot_bg_2,
+            R.id.notif_grid_slot_bg_3,
+            R.id.notif_grid_slot_bg_4,
+            R.id.notif_grid_slot_bg_5
+        )
+        val gridSlotLabelIds = intArrayOf(
+            R.id.notif_grid_slot_label_0,
+            R.id.notif_grid_slot_label_1,
+            R.id.notif_grid_slot_label_2,
+            R.id.notif_grid_slot_label_3,
+            R.id.notif_grid_slot_label_4,
+            R.id.notif_grid_slot_label_5
+        )
+        val gridSlotTimeIds = intArrayOf(
+            R.id.notif_grid_slot_time_0,
+            R.id.notif_grid_slot_time_1,
+            R.id.notif_grid_slot_time_2,
+            R.id.notif_grid_slot_time_3,
+            R.id.notif_grid_slot_time_4,
+            R.id.notif_grid_slot_time_5
+        )
 
-        fun populateCommon(views: RemoteViews) {
-            views.setImageViewBitmap(R.id.notif_date_tile_bg, tileBitmap)
-            views.setTextViewText(R.id.notif_weekday, payload.weekdayLabel)
-            views.setTextViewText(R.id.notif_day, payload.dayNumberLabel)
-            views.setTextViewText(R.id.notif_month, payload.monthLabel)
-            views.setTextViewText(R.id.notif_countdown, payload.countdownSummary)
-            views.setTextColor(R.id.notif_countdown, primaryColor)
-            views.setTextViewText(R.id.notif_subdates, payload.subDatesLine)
-            views.setTextColor(R.id.notif_subdates, mutedColor)
+        val scaleMul = when (settings.widgetTextScale) {
+            WidgetTextScale.NORMAL -> 0.90f
+            WidgetTextScale.LARGE -> 1.0f
+            WidgetTextScale.EXTRA_LARGE -> 1.12f
+        }
+        val cfg = context.resources.configuration
+        val useTwoRowGrid = settings.widgetTextScale != WidgetTextScale.NORMAL ||
+            (cfg.screenWidthDp in 1..359) ||
+            cfg.fontScale >= 1.25f
 
-            orderedSlots.forEachIndexed { idx, slot ->
+        val countdownLen = payload.countdownSummary.length
+        val expandedCountdownBaseSp = when {
+            countdownLen > 28 -> 13.5f
+            countdownLen > 22 -> 15.0f
+            else -> 17.0f
+        }
+        val compactCountdownBaseSp = when {
+            countdownLen > 26 -> 12.5f
+            countdownLen > 20 -> 13.5f
+            else -> 14.5f
+        }
+
+        fun populateSlotContainer(
+            views: RemoteViews,
+            bgIds: IntArray,
+            labelIds: IntArray,
+            timeIds: IntArray,
+            labelSp: Float,
+            timeSp: Float
+        ) {
+            orderedPrayerSlots.forEachIndexed { idx, slot ->
                 val isNext = slot == payload.nextSlot
                 val label = PrayerTimeCalculator.slotShortLabel(slot, settings.language)
                 val formattedTime = PrayerTimeCalculator.formatTime24h(
                     payload.prayerTimes.minutesFor(slot),
                     settings.digitStyle
                 )
-                views.setTextViewText(slotLabelIds[idx], label)
-                views.setTextViewText(slotTimeIds[idx], formattedTime)
-                views.setTextColor(slotLabelIds[idx], if (isNext) slotHighlightTextColor else mutedColor)
-                views.setTextColor(slotTimeIds[idx], if (isNext) slotHighlightTextColor else primaryColor)
-                views.setImageViewBitmap(slotBgIds[idx], if (isNext) slotHighlightBitmap else null)
+                views.setTextViewText(labelIds[idx], label)
+                views.setTextViewText(timeIds[idx], formattedTime)
+                views.setTextViewTextSize(labelIds[idx], TypedValue.COMPLEX_UNIT_SP, labelSp)
+                views.setTextViewTextSize(timeIds[idx], TypedValue.COMPLEX_UNIT_SP, timeSp)
+                views.setTextColor(labelIds[idx], if (isNext) slotHighlightTextColor else mutedColor)
+                views.setTextColor(timeIds[idx], if (isNext) slotHighlightTextColor else primaryColor)
+                views.setImageViewBitmap(bgIds[idx], if (isNext) slotHighlightBitmap else null)
+            }
+        }
+
+        fun populateCommon(views: RemoteViews, isCompact: Boolean) {
+            views.setImageViewBitmap(R.id.notif_date_tile_bg, tileBitmap)
+            views.setTextViewText(R.id.notif_weekday, payload.weekdayLabel)
+            views.setTextViewText(R.id.notif_day, payload.dayNumberLabel)
+            views.setTextViewText(R.id.notif_month, payload.monthLabel)
+            views.setTextViewText(R.id.notif_countdown, payload.countdownSummary)
+            views.setTextColor(R.id.notif_countdown, primaryColor)
+
+            if (isCompact) {
+                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_SP, (9.5f * scaleMul).coerceIn(8.5f, 11f))
+                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_SP, (18f * scaleMul).coerceIn(16f, 20f))
+                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_SP, (9.5f * scaleMul).coerceIn(8.5f, 11f))
+                views.setTextViewTextSize(
+                    R.id.notif_countdown,
+                    TypedValue.COMPLEX_UNIT_SP,
+                    (compactCountdownBaseSp * scaleMul).coerceIn(12f, 16f)
+                )
+                views.setTextViewText(R.id.notif_next_two, payload.nextTwoLine)
+                views.setTextColor(R.id.notif_next_two, mutedColor)
+                views.setTextViewTextSize(
+                    R.id.notif_next_two,
+                    TypedValue.COMPLEX_UNIT_SP,
+                    (13f * scaleMul).coerceIn(12f, 15.5f)
+                )
+            } else {
+                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_SP, (11f * scaleMul).coerceIn(10f, 13f))
+                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_SP, (20f * scaleMul).coerceIn(18f, 23f))
+                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_SP, (11f * scaleMul).coerceIn(10f, 13f))
+                views.setTextViewTextSize(
+                    R.id.notif_countdown,
+                    TypedValue.COMPLEX_UNIT_SP,
+                    (expandedCountdownBaseSp * scaleMul).coerceIn(13f, 19.5f)
+                )
+
+                if (useTwoRowGrid) {
+                    views.setViewVisibility(R.id.notif_slots_single_row, View.GONE)
+                    views.setViewVisibility(R.id.notif_slots_two_rows, View.VISIBLE)
+                    populateSlotContainer(
+                        views = views,
+                        bgIds = gridSlotBgIds,
+                        labelIds = gridSlotLabelIds,
+                        timeIds = gridSlotTimeIds,
+                        labelSp = (13f * scaleMul).coerceIn(12f, 15.5f),
+                        timeSp = (16f * scaleMul).coerceIn(15f, 19f)
+                    )
+                } else {
+                    views.setViewVisibility(R.id.notif_slots_single_row, View.VISIBLE)
+                    views.setViewVisibility(R.id.notif_slots_two_rows, View.GONE)
+                    populateSlotContainer(
+                        views = views,
+                        bgIds = slotBgIds,
+                        labelIds = slotLabelIds,
+                        timeIds = slotTimeIds,
+                        labelSp = (12.5f * scaleMul).coerceIn(11f, 14.5f),
+                        timeSp = (15f * scaleMul).coerceIn(13.5f, 17f)
+                    )
+                }
             }
         }
 
@@ -528,10 +724,10 @@ object StatusWidgetNotifier {
         }
 
         val compact = RemoteViews(context.packageName, compactLayoutId).apply {
-            populateCommon(this)
+            populateCommon(this, isCompact = true)
         }
         val expanded = RemoteViews(context.packageName, expandedLayoutId).apply {
-            populateCommon(this)
+            populateCommon(this, isCompact = false)
             setInt(R.id.notif_divider, "setBackgroundColor", dividerColor)
         }
 
@@ -634,12 +830,34 @@ object StatusWidgetNotifier {
 
         nm.notify(NOTIFICATION_ID, notification)
 
-        // Sync ongoing notification at every minute boundary so countdown stays up to date
+        // Update ongoing notification and widget only at next prayer transition or midnight (no polling / no wakeups)
+        val todayJdn = CalendarMath.todayJdn()
+        val greg = CalendarMath.jdnToGregorian(todayJdn)
+        val (lat, lon) = settings.activeCoordinates()
+        val tzId = settings.activeTimezoneId()
+        val times = PrayerTimeCalculator.calculate(greg, lat, lon, settings.prayerMethod, settings.timezoneMode, tzId)
+        val tomorrowTimes = PrayerTimeCalculator.calculate(
+            CalendarMath.jdnToGregorian(todayJdn + 1),
+            lat,
+            lon,
+            settings.prayerMethod,
+            settings.timezoneMode,
+            tzId
+        )
         val calNow = Calendar.getInstance()
+        val nowSec = calNow.get(Calendar.HOUR_OF_DAY) * 3600 +
+            calNow.get(Calendar.MINUTE) * 60 +
+            calNow.get(Calendar.SECOND)
+        val nextPrayer = PrayerTimeCalculator.nextPrayerWithSeconds(
+            todayTimes = times,
+            tomorrowFajrMinutes = tomorrowTimes.fajrMinutes,
+            nowSecondsOfDay = nowSec,
+            digitStyle = settings.digitStyle
+        )
         val waitSec = minOf(
-            (60 - calNow.get(Calendar.SECOND)) + 1L,
+            nextPrayer.secondsUntil + 2L,
             payload.secondsUntilMidnight
-        ).coerceIn(15L, 62L)
+        ).coerceAtLeast(30L)
         val nextTriggerMillis = System.currentTimeMillis() + waitSec * 1000L
         val refreshPi = PendingIntent.getBroadcast(
             context,
@@ -647,6 +865,6 @@ object StatusWidgetNotifier {
             Intent(context, StatusWidgetUpdateReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, refreshPi)
+        alarmManager.set(AlarmManager.RTC, nextTriggerMillis, refreshPi)
     }
 }

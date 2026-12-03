@@ -54,17 +54,19 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.AppConstants
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
-import com.example.calendar.DigitStyle
+import com.example.calendar.CalendarType
 import com.example.calendar.HijriCalendarType
 import com.example.calendar.JalaliDate
 import com.example.data.EventCalendar
 import com.example.data.EventRepeat
 import com.example.data.EventType
+import com.example.data.InputSanitizer
 import com.example.data.PersonalEvent
 import com.example.data.UserSettings
-import com.example.ui.theme.EstedadFontFamily
+import com.example.i18n.AppStrings
 import com.example.ui.theme.LocalMahnegarTheme
-import com.example.ui.theme.VazirmatnFontFamily
+import com.example.ui.theme.displayFontFamilyFor
+import com.example.ui.theme.fontFamilyFor
 import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,27 +80,50 @@ fun PersonalEventDialog(
 ) {
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
-    val isRtl = lang == AppLanguage.PERSIAN
+    val strings = AppStrings.forLanguage(lang)
+    val isRtl = lang.isRtl
+    val displayFont = displayFontFamilyFor(lang)
+    val bodyFont = fontFamilyFor(lang)
     val defaultHijri = remember(defaultJalaliDate) {
         CalendarMath.jalaliToHijri(defaultJalaliDate, AppConstants.HIJRI_OFFSET, HijriCalendarType.UMALQURA)
+    }
+    val defaultGregorian = remember(defaultJalaliDate) {
+        CalendarMath.jalaliToGregorian(defaultJalaliDate)
+    }
+    val defaultCalendar = when (settings.calendarType) {
+        CalendarType.JALALI -> EventCalendar.JALALI
+        CalendarType.HIJRI -> EventCalendar.HIJRI
+        CalendarType.GREGORIAN -> EventCalendar.GREGORIAN
     }
 
     var title by remember { mutableStateOf(initialEvent?.title.orEmpty()) }
     var type by remember { mutableStateOf(initialEvent?.type ?: EventType.REMINDER) }
-    var calendar by remember { mutableStateOf(initialEvent?.calendar ?: EventCalendar.JALALI) }
+    var calendar by remember { mutableStateOf(initialEvent?.calendar ?: defaultCalendar) }
     var year by remember {
         mutableIntStateOf(
-            initialEvent?.year ?: if (calendar == EventCalendar.JALALI) defaultJalaliDate.year else defaultHijri.year
+            initialEvent?.year ?: when (calendar) {
+                EventCalendar.JALALI -> defaultJalaliDate.year
+                EventCalendar.HIJRI -> defaultHijri.year
+                EventCalendar.GREGORIAN -> defaultGregorian.year
+            }
         )
     }
     var month by remember {
         mutableIntStateOf(
-            initialEvent?.month ?: if (calendar == EventCalendar.JALALI) defaultJalaliDate.month else defaultHijri.month
+            initialEvent?.month ?: when (calendar) {
+                EventCalendar.JALALI -> defaultJalaliDate.month
+                EventCalendar.HIJRI -> defaultHijri.month
+                EventCalendar.GREGORIAN -> defaultGregorian.month
+            }
         )
     }
     var day by remember {
         mutableIntStateOf(
-            initialEvent?.day ?: if (calendar == EventCalendar.JALALI) defaultJalaliDate.day else defaultHijri.day
+            initialEvent?.day ?: when (calendar) {
+                EventCalendar.JALALI -> defaultJalaliDate.day
+                EventCalendar.HIJRI -> defaultHijri.day
+                EventCalendar.GREGORIAN -> defaultGregorian.day
+            }
         )
     }
     var repeat by remember { mutableStateOf(initialEvent?.repeat ?: EventRepeat.NONE) }
@@ -114,20 +139,23 @@ fun PersonalEventDialog(
     var showTitleError by remember { mutableStateOf(false) }
 
     val maxDaysInMonth = remember(calendar, year, month) {
-        if (calendar == EventCalendar.JALALI) {
-            CalendarMath.jalaliMonthLength(year, month)
-        } else {
-            CalendarMath.hijriMonthLength(year, month, HijriCalendarType.UMALQURA)
+        when (calendar) {
+            EventCalendar.JALALI -> CalendarMath.jalaliMonthLength(year, month)
+            EventCalendar.HIJRI -> CalendarMath.hijriMonthLength(year, month, HijriCalendarType.UMALQURA)
+            EventCalendar.GREGORIAN -> CalendarMath.gregorianMonthLength(year, month)
         }
     }
     val clampedDay = day.coerceIn(1, maxDaysInMonth)
     if (clampedDay != day) day = clampedDay
 
     val monthOptions = remember(calendar, lang, settings.digitStyle) {
-        if (calendar == EventCalendar.JALALI) {
-            if (isRtl) CalendarMath.jalaliMonthsFa else CalendarMath.jalaliMonthsEn
-        } else {
-            CalendarMath.hijriMonthsNumeric(settings.digitStyle)
+        when (calendar) {
+            EventCalendar.JALALI -> CalendarMath.jalaliMonths(lang)
+            EventCalendar.HIJRI -> CalendarMath.hijriMonthsNumeric(settings.digitStyle)
+            EventCalendar.GREGORIAN -> (0..11).map { idx ->
+                val num = CalendarMath.formatDigits("%02d".format(idx + 1), settings.digitStyle)
+                "$num - ${CalendarMath.gregorianMonths(lang)[idx]}"
+            }
         }
     }
 
@@ -151,12 +179,8 @@ fun PersonalEventDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (initialEvent == null) {
-                            if (isRtl) "افزودن رویداد شخصی" else "Add Personal Event"
-                        } else {
-                            if (isRtl) "ویرایش رویداد" else "Edit Event"
-                        },
-                        fontFamily = EstedadFontFamily,
+                        text = if (initialEvent == null) strings.addEventTitle else strings.editEventTitle,
+                        fontFamily = displayFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 19.sp,
                         color = theme.textPrimary,
@@ -164,33 +188,34 @@ fun PersonalEventDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Title input
                     Text(
-                        text = if (isRtl) "عنوان رویداد" else "Event Title",
+                        text = strings.eventTitleLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
                     ThemedDialogTextField(
                         value = title,
                         onValueChange = {
-                            title = it
-                            if (it.isNotBlank()) showTitleError = false
+                            val clean = InputSanitizer.stripUnsafeControlChars(it, preserveNewlines = false)
+                                .take(InputSanitizer.MAX_EVENT_TITLE_LENGTH)
+                            title = clean
+                            if (clean.isNotBlank()) showTitleError = false
                         },
-                        placeholder = if (isRtl) "مثلاً: تولد مامان" else "e.g. Mom's Birthday",
+                        placeholder = strings.eventTitlePlaceholder,
                         singleLine = true,
+                        language = lang,
                         testTag = "event_title_input"
                     )
                     if (showTitleError) {
                         Text(
-                            text = if (isRtl) "لطفاً عنوان رویداد را وارد کنید" else "Please enter an event title",
+                            text = strings.eventTitleRequiredErr,
                             style = MaterialTheme.typography.labelSmall,
                             color = theme.holiday
                         )
                     }
 
-                    // Event type chips
                     Text(
-                        text = if (isRtl) "نوع رویداد" else "Event Type",
+                        text = strings.eventTypeLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
@@ -216,7 +241,7 @@ fun PersonalEventDialog(
                                     .testTag("event_type_${item.name.lowercase()}")
                             ) {
                                 Text(
-                                    text = "${item.emoji} ${if (isRtl) item.labelFa else item.labelEn}",
+                                    text = "${item.emoji} ${item.localizedLabel(lang)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (selected) theme.buttonText else theme.textPrimary
                                 )
@@ -224,51 +249,64 @@ fun PersonalEventDialog(
                         }
                     }
 
-                    // Calendar toggle: Jalali (default) vs Hijri
                     Text(
-                        text = if (isRtl) "تقویم رویداد" else "Calendar System",
+                        text = strings.eventCalendarLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         EventCalendar.entries.forEach { cal ->
                             RoyalPillButton(
-                                text = if (isRtl) cal.labelFa else cal.labelEn,
+                                text = cal.localizedLabel(lang),
                                 selected = calendar == cal,
                                 onClick = {
                                     if (calendar != cal) {
-                                        if (cal == EventCalendar.HIJRI) {
-                                            val j = JalaliDate(
-                                                year.coerceIn(1300, 1500),
-                                                month.coerceIn(1, 12),
-                                                day.coerceIn(1, CalendarMath.jalaliMonthLength(year.coerceIn(1300, 1500), month.coerceIn(1, 12)))
-                                            )
-                                            val converted = CalendarMath.jalaliToHijri(
-                                                j,
-                                                AppConstants.HIJRI_OFFSET,
-                                                HijriCalendarType.UMALQURA
-                                            )
-                                            year = converted.year
-                                            month = converted.month
-                                            day = converted.day
-                                        } else {
-                                            val hLen = CalendarMath.hijriMonthLength(year, month, HijriCalendarType.UMALQURA)
-                                            val h = com.example.calendar.HijriDate(
-                                                year.coerceIn(1350, 1500),
-                                                month.coerceIn(1, 12),
-                                                day.coerceIn(1, hLen)
-                                            )
-                                            val converted = CalendarMath.hijriToJalali(
-                                                h,
-                                                AppConstants.HIJRI_OFFSET,
-                                                HijriCalendarType.UMALQURA
-                                            )
-                                            year = converted.year
-                                            month = converted.month
-                                            day = converted.day
+                                        val currentJdn = when (calendar) {
+                                            EventCalendar.JALALI -> {
+                                                val safeY = year.coerceIn(1300, 1500)
+                                                val safeM = month.coerceIn(1, 12)
+                                                val safeD = day.coerceIn(1, CalendarMath.jalaliMonthLength(safeY, safeM))
+                                                CalendarMath.jalaliToJdn(safeY, safeM, safeD)
+                                            }
+                                            EventCalendar.HIJRI -> {
+                                                val safeY = year.coerceIn(1350, 1500)
+                                                val safeM = month.coerceIn(1, 12)
+                                                val safeD = day.coerceIn(1, CalendarMath.hijriMonthLength(safeY, safeM, HijriCalendarType.UMALQURA))
+                                                CalendarMath.hijriToJdn(safeY, safeM, safeD, AppConstants.HIJRI_OFFSET, HijriCalendarType.UMALQURA)
+                                            }
+                                            EventCalendar.GREGORIAN -> {
+                                                val safeY = year.coerceIn(1900, 2100)
+                                                val safeM = month.coerceIn(1, 12)
+                                                val safeD = day.coerceIn(1, CalendarMath.gregorianMonthLength(safeY, safeM))
+                                                CalendarMath.gregorianToJdn(safeY, safeM, safeD)
+                                            }
+                                        }
+                                        when (cal) {
+                                            EventCalendar.JALALI -> {
+                                                val converted = CalendarMath.jdnToJalali(currentJdn)
+                                                year = converted.year
+                                                month = converted.month
+                                                day = converted.day
+                                            }
+                                            EventCalendar.HIJRI -> {
+                                                val converted = CalendarMath.jdnToHijri(
+                                                    currentJdn,
+                                                    AppConstants.HIJRI_OFFSET,
+                                                    HijriCalendarType.UMALQURA
+                                                )
+                                                year = converted.year
+                                                month = converted.month
+                                                day = converted.day
+                                            }
+                                            EventCalendar.GREGORIAN -> {
+                                                val converted = CalendarMath.jdnToGregorian(currentJdn)
+                                                year = converted.year
+                                                month = converted.month
+                                                day = converted.day
+                                            }
                                         }
                                         calendar = cal
                                     }
@@ -279,9 +317,12 @@ fun PersonalEventDialog(
                         }
                     }
 
-                    // Date selectors: Day / Month / Year
                     Text(
-                        text = if (isRtl) "تاریخ" else "Date",
+                        text = when (lang) {
+                            AppLanguage.PERSIAN -> "تاریخ"
+                            AppLanguage.ARABIC -> "التاريخ"
+                            AppLanguage.ENGLISH -> "Date"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
@@ -289,53 +330,60 @@ fun PersonalEventDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Day dropdown
                         CompactSelectorDropdown(
-                            label = if (isRtl) "روز" else "Day",
+                            label = strings.eventDayLabel,
                             valueText = CalendarMath.formatInt(day, settings.digitStyle),
                             items = (1..maxDaysInMonth).map { it to CalendarMath.formatInt(it, settings.digitStyle) },
                             onSelect = { day = it },
+                            language = lang,
                             modifier = Modifier.weight(0.9f),
                             testTag = "event_day_picker"
                         )
-                        // Month dropdown
                         CompactSelectorDropdown(
-                            label = if (isRtl) "ماه" else "Month",
+                            label = strings.eventMonthLabel,
                             valueText = monthOptions[(month - 1).coerceIn(0, 11)],
                             items = monthOptions.mapIndexed { idx, name -> (idx + 1) to name },
                             onSelect = { month = it },
+                            language = lang,
                             modifier = Modifier.weight(1.35f),
                             testTag = "event_month_picker"
                         )
-                        // Year dropdown (supports past birth years e.g. 1320..1450)
-                        val minYear = if (calendar == EventCalendar.JALALI) 1320 else 1360
-                        val maxYear = if (calendar == EventCalendar.JALALI) 1440 else 1490
+                        val minYear = when (calendar) {
+                            EventCalendar.JALALI -> 1320
+                            EventCalendar.HIJRI -> 1360
+                            EventCalendar.GREGORIAN -> 1920
+                        }
+                        val maxYear = when (calendar) {
+                            EventCalendar.JALALI -> 1440
+                            EventCalendar.HIJRI -> 1490
+                            EventCalendar.GREGORIAN -> 2060
+                        }
                         CompactSelectorDropdown(
-                            label = if (isRtl) "سال" else "Year",
+                            label = strings.eventYearLabel,
                             valueText = CalendarMath.formatInt(year, settings.digitStyle),
                             items = (maxYear downTo minYear).map { it to CalendarMath.formatInt(it, settings.digitStyle) },
                             onSelect = { year = it },
+                            language = lang,
                             modifier = Modifier.weight(1f),
                             testTag = "event_year_picker"
                         )
                     }
 
-                    // Repeat dropdown
                     Text(
-                        text = if (isRtl) "تکرار" else "Repeat",
+                        text = strings.eventRepeatLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
                     CompactSelectorDropdown(
                         label = null,
-                        valueText = if (isRtl) repeat.labelFa else repeat.labelEn,
-                        items = EventRepeat.entries.map { it to if (isRtl) it.labelFa else it.labelEn },
+                        valueText = repeat.localizedLabel(lang),
+                        items = EventRepeat.entries.map { it to it.localizedLabel(lang) },
                         onSelect = { repeat = it },
+                        language = lang,
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "event_repeat_dropdown"
                     )
 
-                    // Optional reminder time + 1 day before
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -347,7 +395,7 @@ fun PersonalEventDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isRtl) "ساعت یادآوری (اختیاری)" else "Reminder Time (Optional)",
+                            text = strings.eventTimeLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = theme.textPrimary
                         )
@@ -365,24 +413,36 @@ fun PersonalEventDialog(
                     }
 
                     if (hasTime) {
+                        val hourLbl = when (lang) {
+                            AppLanguage.PERSIAN -> "ساعت"
+                            AppLanguage.ARABIC -> "الساعة"
+                            AppLanguage.ENGLISH -> "Hour"
+                        }
+                        val minLbl = when (lang) {
+                            AppLanguage.PERSIAN -> "دقیقه"
+                            AppLanguage.ARABIC -> "الدقيقة"
+                            AppLanguage.ENGLISH -> "Min"
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CompactSelectorDropdown(
-                                label = if (isRtl) "ساعت" else "Hour",
+                                label = hourLbl,
                                 valueText = CalendarMath.formatDigits("%02d".format(hour), settings.digitStyle),
                                 items = (0..23).map { it to CalendarMath.formatDigits("%02d".format(it), settings.digitStyle) },
                                 onSelect = { hour = it },
+                                language = lang,
                                 modifier = Modifier.weight(1f),
                                 testTag = "event_hour_picker"
                             )
                             CompactSelectorDropdown(
-                                label = if (isRtl) "دقیقه" else "Min",
+                                label = minLbl,
                                 valueText = CalendarMath.formatDigits("%02d".format(minute), settings.digitStyle),
                                 items = (0..55 step 5).map { it to CalendarMath.formatDigits("%02d".format(it), settings.digitStyle) },
                                 onSelect = { minute = it },
+                                language = lang,
                                 modifier = Modifier.weight(1f),
                                 testTag = "event_minute_picker"
                             )
@@ -400,7 +460,7 @@ fun PersonalEventDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isRtl) "یادآوری ۱ روز قبل" else "Remind 1 day before",
+                            text = strings.eventRemindDayBefore,
                             style = MaterialTheme.typography.bodyMedium,
                             color = theme.textPrimary
                         )
@@ -417,36 +477,42 @@ fun PersonalEventDialog(
                         )
                     }
 
-                    // Optional note
                     Text(
-                        text = if (isRtl) "توضیح کوتاه (اختیاری)" else "Note (Optional)",
+                        text = strings.eventNoteLabel,
                         style = MaterialTheme.typography.labelLarge,
                         color = theme.accent
                     )
                     ThemedDialogTextField(
                         value = note,
-                        onValueChange = { note = it },
-                        placeholder = if (isRtl) "هدیه، ساعت دقیق یا یادآوری…" else "Gift idea or extra details…",
+                        onValueChange = {
+                            note = InputSanitizer.stripUnsafeControlChars(it, preserveNewlines = true)
+                                .take(InputSanitizer.MAX_EVENT_NOTE_LENGTH)
+                        },
+                        placeholder = when (lang) {
+                            AppLanguage.PERSIAN -> "هدیه، ساعت دقیق یا یادآوری…"
+                            AppLanguage.ARABIC -> "هدية، وقت محدد أو تفاصيل…"
+                            AppLanguage.ENGLISH -> "Gift idea or extra details…"
+                        },
                         singleLine = false,
+                        language = lang,
                         testTag = "event_note_input"
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Action buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         RoyalPillButton(
-                            text = if (isRtl) "انصراف" else "Cancel",
+                            text = strings.cancel,
                             selected = false,
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f),
                             testTag = "event_cancel_button"
                         )
                         RoyalPillButton(
-                            text = if (isRtl) "ذخیره رویداد" else "Save Event",
+                            text = strings.save,
                             selected = true,
                             onClick = {
                                 if (title.isBlank()) {
@@ -485,9 +551,11 @@ private fun ThemedDialogTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     singleLine: Boolean,
+    language: AppLanguage,
     testTag: String
 ) {
     val theme = LocalMahnegarTheme.current
+    val bodyFont = fontFamilyFor(language)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -500,7 +568,7 @@ private fun ThemedDialogTextField(
             Text(
                 text = placeholder,
                 style = TextStyle(
-                    fontFamily = VazirmatnFontFamily,
+                    fontFamily = bodyFont,
                     fontSize = 14.sp,
                     color = theme.textMuted.copy(alpha = 0.72f)
                 )
@@ -512,7 +580,7 @@ private fun ThemedDialogTextField(
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else 3,
             textStyle = TextStyle(
-                fontFamily = VazirmatnFontFamily,
+                fontFamily = bodyFont,
                 fontSize = 15.sp,
                 lineHeight = 23.sp,
                 color = theme.textPrimary
@@ -531,10 +599,12 @@ private fun <T> CompactSelectorDropdown(
     valueText: String,
     items: List<Pair<T, String>>,
     onSelect: (T) -> Unit,
+    language: AppLanguage,
     modifier: Modifier = Modifier,
     testTag: String
 ) {
     val theme = LocalMahnegarTheme.current
+    val bodyFont = fontFamilyFor(language)
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
@@ -556,8 +626,8 @@ private fun <T> CompactSelectorDropdown(
                     Text(
                         text = label,
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
-                            fontSize = 11.sp,
+                            fontFamily = bodyFont,
+                            fontSize = 13.sp,
                             color = theme.textMuted
                         )
                     )
@@ -565,7 +635,7 @@ private fun <T> CompactSelectorDropdown(
                 Text(
                     text = valueText,
                     style = TextStyle(
-                        fontFamily = VazirmatnFontFamily,
+                        fontFamily = bodyFont,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         color = theme.textPrimary
@@ -594,7 +664,7 @@ private fun <T> CompactSelectorDropdown(
                         Text(
                             text = display,
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontSize = 14.sp,
                                 color = theme.textPrimary
                             )

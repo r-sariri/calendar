@@ -11,8 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.calendar.AppLanguage
+import com.example.i18n.AppStrings
 
 val LocalTextScale = staticCompositionLocalOf { 1.0f }
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.PERSIAN }
+val LocalAppStrings = staticCompositionLocalOf { AppStrings.PERSIAN }
 
 private val MahnegarShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
@@ -27,6 +31,7 @@ fun BanooRoyalTheme(
     themeTokens: MahnegarThemeTokens = MahnegarThemes.defaultTheme,
     textScale: Float = 1.0f,
     reduceMotion: Boolean = false,
+    language: AppLanguage = AppLanguage.PERSIAN,
     content: @Composable () -> Unit
 ) {
     val animDuration = if (reduceMotion) 0 else 320
@@ -80,11 +85,13 @@ fun BanooRoyalTheme(
 
     CompositionLocalProvider(
         LocalMahnegarTheme provides animatedTokens,
-        LocalTextScale provides textScale
+        LocalTextScale provides textScale,
+        LocalAppLanguage provides language,
+        LocalAppStrings provides AppStrings.forLanguage(language)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildMahnegarTypography(textScale),
+            typography = buildMahnegarTypography(textScale, language),
             shapes = MahnegarShapes,
             content = content
         )

@@ -5,9 +5,22 @@ import com.example.calendar.DigitStyle
 import com.example.calendar.GregorianDate
 import com.example.calendar.HijriCalendarType
 import com.example.calendar.JalaliDate
+import com.example.data.BackupManager
+import com.example.data.CountdownsRepository
+import com.example.data.EventCalendar
+import com.example.data.EventRepeat
+import com.example.data.EventType
+import com.example.data.EventsRepository
+import com.example.data.PersonalEvent
+import com.example.data.PinnedCountdown
+import com.example.data.UserSettings
 import com.example.prayer.PrayerMethod
 import com.example.prayer.PrayerTimeCalculator
+import com.example.prayer.QiblaCalculator
 import com.example.prayer.TimezoneMode
+import com.example.calendar.AppLanguage
+import com.example.i18n.AppStrings
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,7 +78,17 @@ class ExampleUnitTest {
         assertTrue(tehran.sunriseMinutes < tehran.dhuhrMinutes)
         assertTrue(tehran.dhuhrMinutes < tehran.sunsetMinutes)
         assertTrue(tehran.sunsetMinutes < tehran.maghribMinutes)
-        assertEquals(listOf(PrayerMethod.TEHRAN), PrayerMethod.entries)
+        assertEquals(
+            listOf(
+                PrayerMethod.TEHRAN,
+                PrayerMethod.UMM_AL_QURA,
+                PrayerMethod.DIYANET,
+                PrayerMethod.EGYPTIAN,
+                PrayerMethod.ISNA,
+                PrayerMethod.MWL
+            ),
+            PrayerMethod.entries
+        )
     }
 
     @Test
@@ -432,5 +455,275 @@ class ExampleUnitTest {
             assertFalse("City nameEn leaked Persian: ${city.nameEn}", persianRegex.containsMatchIn(city.nameEn))
             assertFalse("City provinceEn leaked Persian: ${city.provinceEn}", persianRegex.containsMatchIn(city.provinceEn))
         }
+    }
+
+    @Test
+    fun iranDstHistoricalVsPost1402AndWttrFallbackParseCorrectly() {
+        // Historical Iran DST in summer 2021 (UTC+4.5) vs winter 2021 (UTC+3.5)
+        assertEquals(4.5, PrayerTimeCalculator.resolveTimezoneOffsetHours(GregorianDate(2021, 6, 15), TimezoneMode.AUTO_TEHRAN), 0.001)
+        assertEquals(3.5, PrayerTimeCalculator.resolveTimezoneOffsetHours(GregorianDate(2021, 12, 15), TimezoneMode.AUTO_TEHRAN), 0.001)
+        // Post-2023 Iran permanently +3.5 all year
+        assertEquals(3.5, PrayerTimeCalculator.resolveTimezoneOffsetHours(GregorianDate(2026, 6, 15), TimezoneMode.AUTO_TEHRAN), 0.001)
+
+        val wttrSample = """
+            {
+              "weather": [
+                {
+                  "date": "2026-12-17",
+                  "maxtempC": "11",
+                  "mintempC": "2",
+                  "hourly": [
+                    { "weatherCode": "113", "chanceofrain": "5" },
+                    { "weatherCode": "296", "chanceofrain": "80" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = com.example.weather.WeatherRepository.parseWttrResponse(wttrSample)
+        assertEquals(1, parsed.size)
+        assertEquals(JalaliDate(1405, 9, 26), parsed[0].jalali)
+        assertEquals(com.example.weather.WeatherKind.RAIN, parsed[0].kind)
+        assertEquals(11, parsed[0].maxTempC)
+        assertEquals(2, parsed[0].minTempC)
+        assertEquals(80, parsed[0].precipProbability)
+    }
+
+    @Test
+    fun inputSanitizerEnforcesBoundsAndControlCharHygiene() {
+        val dirtyNote = "سلام\u0000\u202E دنیا\n\n\n\nخوب"
+        val cleaned = com.example.data.InputSanitizer.sanitizeNote(dirtyNote)
+        assertFalse(cleaned.contains('\u0000'))
+        assertFalse(cleaned.contains('\u202E'))
+        assertTrue(cleaned.contains("\n\n"))
+
+        val oversized = "آ".repeat(5000)
+        assertEquals(
+            com.example.data.InputSanitizer.MAX_NOTE_LENGTH,
+            com.example.data.InputSanitizer.sanitizeNote(oversized).length
+        )
+
+        assertEquals("08:05", com.example.data.InputSanitizer.sanitizeTimeHHmm("8:05"))
+        assertEquals(null, com.example.data.InputSanitizer.sanitizeTimeHHmm("25:99"))
+        assertEquals(null, com.example.data.InputSanitizer.sanitizeTimeHHmm("not-a-time"))
+
+        assertEquals(null, com.example.data.InputSanitizer.sanitizeCoordinates(91.0, 51.0))
+        assertEquals(null, com.example.data.InputSanitizer.sanitizeCoordinates(Double.NaN, 51.0))
+        assertEquals(35.6892 to 51.3890, com.example.data.InputSanitizer.sanitizeCoordinates(35.6892, 51.3890))
+
+        val blankTitleEvent = com.example.data.PersonalEvent(
+            title = "   \u0007 ",
+            month = 15,
+            day = 40,
+            year = 1405
+        )
+        assertEquals(null, com.example.data.InputSanitizer.sanitizeEvent(blankTitleEvent))
+
+        val validEvent = com.example.data.PersonalEvent(
+            id = "bad id with spaces!",
+            title = "  جلسه   مهم \n بعدی ",
+            month = 15,
+            day = 40,
+            year = 999,
+            time = "9:05"
+        )
+        val sanitizedEvent = com.example.data.InputSanitizer.sanitizeEvent(validEvent)!!
+        assertEquals(12, sanitizedEvent.month)
+        assertEquals(31, sanitizedEvent.day)
+        assertEquals(1200, sanitizedEvent.year)
+        assertEquals("09:05", sanitizedEvent.time)
+        assertFalse(sanitizedEvent.id.contains(' '))
+        assertEquals("جلسه مهم بعدی", sanitizedEvent.title)
+    }
+
+    @Test
+    fun appConstantsUseFullAndShortNamesWithZwnj() {
+        assertEquals("تقویم ماه\u200Cنگار", AppConstants.APP_NAME_FULL_FA)
+        assertEquals("Mahnegar Calendar", AppConstants.APP_NAME_FULL_EN)
+        assertEquals("ماه\u200Cنگار", AppConstants.APP_NAME_SHORT_FA)
+        assertEquals("Mahnegar", AppConstants.APP_NAME_SHORT_EN)
+        assertFalse(AppConstants.APP_NAME_FULL_FA.contains("ماهنگار"))
+        assertFalse(AppConstants.APP_NAME_SHORT_FA.contains("ماهنگار"))
+        assertTrue(AppConstants.APP_NAME_FULL_EN.length <= 30)
+    }
+
+    @Test
+    fun gregorianPersonalEventsMatchClampLeapYearAndRoundTrip() {
+        val gregBday = PersonalEvent(
+            id = "ev_greg_bday",
+            title = "Alex Birthday",
+            type = EventType.BIRTHDAY,
+            calendar = EventCalendar.GREGORIAN,
+            month = 12,
+            day = 17,
+            year = 2000,
+            repeat = EventRepeat.YEARLY
+        )
+        val dec17Jdn = CalendarMath.gregorianToJdn(2026, 12, 17)
+        val dec17Jalali = CalendarMath.jdnToJalali(dec17Jdn)
+        val dec17Hijri = CalendarMath.jdnToHijri(dec17Jdn, 0, HijriCalendarType.UMALQURA)
+        val matchedBday = EventsRepository.matchEventOnDate(
+            event = gregBday,
+            jalali = dec17Jalali,
+            hijri = dec17Hijri,
+            hijriType = HijriCalendarType.UMALQURA,
+            gregorian = GregorianDate(2026, 12, 17)
+        )
+        assertEquals(26, matchedBday?.ageOrCount)
+
+        // Monthly day 31 clamps to Feb 28 in non-leap 2026 and Apr 30
+        val gregMonthly31 = PersonalEvent(
+            id = "ev_greg_m31",
+            title = "Month End",
+            type = EventType.REMINDER,
+            calendar = EventCalendar.GREGORIAN,
+            month = 1,
+            day = 31,
+            year = 2026,
+            repeat = EventRepeat.MONTHLY
+        )
+        val feb28 = GregorianDate(2026, 2, 28)
+        val feb28Jdn = CalendarMath.gregorianToJdn(2026, 2, 28)
+        assertTrue(
+            EventsRepository.matchEventOnDate(
+                gregMonthly31,
+                CalendarMath.jdnToJalali(feb28Jdn),
+                CalendarMath.jdnToHijri(feb28Jdn, 0, HijriCalendarType.UMALQURA),
+                HijriCalendarType.UMALQURA,
+                feb28
+            ) != null
+        )
+
+        // Leap Feb 29 clamps to Feb 28 in non-leap year 2026 with elapsed year count = 2
+        val feb29Event = PersonalEvent(
+            id = "ev_greg_leap",
+            title = "Leap Day",
+            type = EventType.ANNIVERSARY,
+            calendar = EventCalendar.GREGORIAN,
+            month = 2,
+            day = 29,
+            year = 2024,
+            repeat = EventRepeat.YEARLY
+        )
+        val matchedLeap = EventsRepository.matchEventOnDate(
+            feb29Event,
+            CalendarMath.jdnToJalali(feb28Jdn),
+            CalendarMath.jdnToHijri(feb28Jdn, 0, HijriCalendarType.UMALQURA),
+            HijriCalendarType.UMALQURA,
+            feb28
+        )
+        assertEquals(2, matchedLeap?.ageOrCount)
+
+        // JSON round-trip preserves EventCalendar.GREGORIAN
+        val json = EventsRepository.serializeEventsJsonArray(listOf(gregBday))
+        val restored = EventsRepository.parseEventsJsonArray(json)
+        assertEquals(1, restored.size)
+        assertEquals(EventCalendar.GREGORIAN, restored[0].calendar)
+
+        // 3-way JDN conversion round-trip check
+        val gTest = GregorianDate(2026, 6, 15)
+        val jdnTest = CalendarMath.gregorianToJdn(gTest.year, gTest.month, gTest.day)
+        val jTest = CalendarMath.jdnToJalali(jdnTest)
+        val hTest = CalendarMath.jdnToHijri(jdnTest, 0, HijriCalendarType.UMALQURA)
+        assertEquals(jdnTest, CalendarMath.jalaliToJdn(jTest.year, jTest.month, jTest.day))
+        assertEquals(jdnTest, CalendarMath.hijriToJdn(hTest.year, hTest.month, hTest.day, 0, HijriCalendarType.UMALQURA))
+    }
+
+    @Test
+    fun qiblaCalculatorBearingDistanceSmoothingAndAlignmentWork() {
+        val tehranBearing = QiblaCalculator.calculateQiblaBearing(35.6892, 51.3890)
+        assertTrue("Tehran Qibla bearing $tehranBearing out of range", tehranBearing in 217.0..220.5)
+        val tehranDist = QiblaCalculator.distanceToKaabaKm(35.6892, 51.3890)
+        assertTrue("Tehran distance $tehranDist out of expected range", tehranDist in 1900..1990)
+
+        val mashhadBearing = QiblaCalculator.calculateQiblaBearing(36.2605, 59.6168)
+        assertTrue(mashhadBearing in 230.0..240.0)
+        val isfahanBearing = QiblaCalculator.calculateQiblaBearing(32.6539, 51.6660)
+        assertTrue(isfahanBearing in 220.0..232.0)
+
+        assertEquals(10.0, QiblaCalculator.shortestSignedAngleDelta(355.0, 5.0), 0.001)
+        assertEquals(-10.0, QiblaCalculator.shortestSignedAngleDelta(5.0, 355.0), 0.001)
+
+        val wrappedSmooth = QiblaCalculator.smoothAzimuth(359.0, 1.0, alpha = 0.5)
+        assertTrue("Circular smooth jumped to $wrappedSmooth", wrappedSmooth < 2.0 || wrappedSmooth > 358.0)
+
+        assertTrue(QiblaCalculator.isAligned(217.5, 219.0, 3.0))
+        assertFalse(QiblaCalculator.isAligned(210.0, 219.0, 3.0))
+
+        val persianRegex = Regex("[\\u0600-\\u06FF\\u06F0-\\u06F9]")
+        val dirEn = QiblaCalculator.cardinalDirection(tehranBearing, AppLanguage.ENGLISH)
+        assertFalse(persianRegex.containsMatchIn(dirEn))
+
+        val dirAr = QiblaCalculator.cardinalDirection(tehranBearing, AppLanguage.ARABIC)
+        assertTrue(dirAr.isNotBlank())
+        assertFalse(Regex("[A-Za-z]").containsMatchIn(dirAr))
+
+        listOf(AppLanguage.PERSIAN, AppLanguage.ARABIC, AppLanguage.ENGLISH).forEach { lang ->
+            val s = AppStrings.forLanguage(lang)
+            assertTrue(s.navPrayerWeather.isNotBlank())
+            assertTrue(s.navTools.isNotBlank())
+            assertTrue(s.navNotes.isNotBlank())
+            assertTrue(s.compassTitle.isNotBlank())
+            assertTrue(s.qiblaGuideTitle.isNotBlank())
+            assertTrue(s.hijriCaveat.isNotBlank())
+            assertTrue(s.shareTodayCard.isNotBlank())
+        }
+    }
+
+    @Test
+    fun pinnedCountdownsResolveSortRolloverAndFormatAccurately() {
+        val fromJdn = CalendarMath.jalaliToJdn(1405, 9, 10)
+        val farRecurring = PinnedCountdown(
+            id = "cd_far",
+            title = "نوروز",
+            calType = EventCalendar.JALALI,
+            month = 1,
+            day = 1,
+            year = 1405, // already passed relative to 1405/09/10 -> must roll over to 1406/01/01
+            isRecurring = true,
+            createdAt = 100L
+        )
+        val nearSingle = PinnedCountdown(
+            id = "cd_near",
+            title = "شب یلدا",
+            calType = EventCalendar.JALALI,
+            month = 9,
+            day = 30,
+            year = 1405,
+            isRecurring = false,
+            createdAt = 200L
+        )
+        val expiredSingle = PinnedCountdown(
+            id = "cd_expired",
+            title = "رویداد گذشته",
+            calType = EventCalendar.JALALI,
+            month = 1,
+            day = 15,
+            year = 1405,
+            isRecurring = false,
+            createdAt = 50L
+        )
+        val resolved = CountdownsRepository.resolveAndSort(
+            countdowns = listOf(farRecurring, expiredSingle, nearSingle),
+            fromJdn = fromJdn,
+            hijriOffset = 0,
+            hijriType = HijriCalendarType.UMALQURA
+        )
+        assertEquals(2, resolved.size)
+        assertEquals("cd_near", resolved[0].countdown.id)
+        assertEquals(20, resolved[0].daysRemaining)
+        assertEquals("cd_far", resolved[1].countdown.id)
+        assertTrue(resolved[1].targetJdn > fromJdn)
+        assertEquals(CalendarMath.jalaliToJdn(1406, 1, 1), resolved[1].targetJdn)
+    }
+
+    @Test
+    fun backupOverdueThresholdAndConstantsWork() {
+        val now = 1_780_000_000_000L
+        assertFalse(BackupManager.isBackupOverdue(UserSettings(lastBackupMillis = 0L), now))
+        assertFalse(BackupManager.isBackupOverdue(UserSettings(lastBackupMillis = now - 29L * 86_400_000L), now))
+        assertTrue(BackupManager.isBackupOverdue(UserSettings(lastBackupMillis = now - 30L * 86_400_000L), now))
+        assertEquals("mahnegar", BackupManager.APP_IDENTIFIER)
+        assertEquals(1, BackupManager.BACKUP_VERSION)
     }
 }

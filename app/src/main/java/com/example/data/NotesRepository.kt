@@ -7,39 +7,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
-class NotesRepository(context: Context) {
+class NotesRepository(
+    context: Context,
+    private val db: MahnegarDatabase = MahnegarDatabase.getInstance(context)
+) {
 
-    private val prefs = context.getSharedPreferences("banoo_daily_notes", Context.MODE_PRIVATE)
+    init {
+        db.migrateLegacyNotesIfNeeded(context)
+    }
 
-    private val _notesFlow = MutableStateFlow(loadAllNotes())
+    private val _notesFlow = MutableStateFlow(db.loadAllNotes())
     val notesFlow: StateFlow<Map<String, String>> = _notesFlow.asStateFlow()
 
-    private fun loadAllNotes(): Map<String, String> {
-        val result = mutableMapOf<String, String>()
-        for ((k, v) in prefs.all) {
-            if (k.startsWith(KEY_PREFIX) && v is String && v.isNotBlank()) {
-                result[k] = v
-            }
-        }
-        return result
+    fun reloadFromDatabase() {
+        _notesFlow.value = db.loadAllNotes()
     }
 
     fun saveNote(date: JalaliDate, text: String) {
         val key = keyFor(date)
-        val trimmed = text.trimEnd()
-        if (trimmed.isBlank()) {
+        val sanitized = InputSanitizer.sanitizeNote(text)
+        if (sanitized.isBlank()) {
             deleteNote(date)
             return
         }
-        prefs.edit().putString(key, text).apply()
+        db.upsertNote(date, sanitized)
         _notesFlow.value = _notesFlow.value.toMutableMap().apply {
-            put(key, text)
+            put(key, sanitized)
         }
     }
 
     fun deleteNote(date: JalaliDate) {
         val key = keyFor(date)
-        prefs.edit().remove(key).apply()
+        db.deleteNoteByKey(key)
         _notesFlow.value = _notesFlow.value.toMutableMap().apply {
             remove(key)
         }
@@ -58,24 +57,28 @@ class NotesRepository(context: Context) {
     }
 
     fun importFromJson(jsonText: String): Int {
-        val obj = JSONObject(jsonText)
-        val editor = prefs.edit()
+        if (jsonText.toByteArray(Charsets.UTF_8).size > InputSanitizer.MAX_IMPORT_BYTES) {
+            return 0
+        }
+        val obj = runCatching { JSONObject(jsonText) }.getOrNull() ?: return 0
+        val toPersist = mutableListOf<Pair<JalaliDate, String>>()
         val updated = _notesFlow.value.toMutableMap()
-        var importedCount = 0
         val keys = obj.keys()
-        while (keys.hasNext()) {
+        while (keys.hasNext() && toPersist.size < InputSanitizer.MAX_IMPORT_ITEMS) {
             val rawKey = keys.next()
-            val value = obj.optString(rawKey, "")
-            if (value.isNotBlank()) {
-                val normalizedKey = if (rawKey.startsWith(KEY_PREFIX)) rawKey else "$KEY_PREFIX$rawKey"
-                editor.putString(normalizedKey, value)
-                updated[normalizedKey] = value
-                importedCount++
+            val normalizedKey = if (rawKey.startsWith(KEY_PREFIX)) rawKey else "$KEY_PREFIX$rawKey"
+            val parsedDate = parseKey(normalizedKey) ?: continue
+            val rawValue = obj.opt(rawKey) as? String ?: continue
+            val sanitizedValue = InputSanitizer.sanitizeNote(rawValue)
+            if (sanitizedValue.isNotBlank()) {
+                toPersist.add(parsedDate to sanitizedValue)
+                updated[keyFor(parsedDate)] = sanitizedValue
             }
         }
-        editor.apply()
+        if (toPersist.isEmpty()) return 0
+        val count = db.importNotesBatch(toPersist)
         _notesFlow.value = updated
-        return importedCount
+        return count
     }
 
     companion object {
@@ -91,7 +94,7 @@ class NotesRepository(context: Context) {
             val y = parts[0].toIntOrNull() ?: return null
             val m = parts[1].toIntOrNull() ?: return null
             val d = parts[2].toIntOrNull() ?: return null
-            if (m !in 1..12 || d !in 1..31) return null
+            if (y !in 1200..1600 || m !in 1..12 || d !in 1..31) return null
             return JalaliDate(y, m, d)
         }
 

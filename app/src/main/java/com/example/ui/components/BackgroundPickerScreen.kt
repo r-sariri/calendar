@@ -44,10 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.calendar.AppLanguage
 import com.example.data.UserSettings
-import com.example.ui.theme.EstedadFontFamily
+import com.example.i18n.AppStrings
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.MahnegarThemeTokens
 import com.example.ui.theme.MahnegarThemes
+import com.example.ui.theme.displayFontFamilyFor
 
 @Composable
 fun BackgroundPickerScreen(
@@ -58,10 +59,10 @@ fun BackgroundPickerScreen(
     BackHandler(onBack = onBack)
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
-    val isRtl = lang == AppLanguage.PERSIAN
+    val strings = AppStrings.forLanguage(lang)
 
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         ThemedScreenBackground {
             Column(
@@ -70,14 +71,10 @@ fun BackgroundPickerScreen(
                     .navigationBarsPadding()
             ) {
                 RoyalTopBar(
-                    title = if (isRtl) "انتخاب پس‌زمینه" else "Background Theme",
-                    subtitle = if (isRtl) {
-                        "فعلی: ${theme.nameFa}"
-                    } else {
-                        "Active: ${theme.nameEn}"
-                    },
+                    title = strings.backgroundPickerTitle,
+                    subtitle = "${strings.backgroundActivePrefix}${theme.localizedName(lang)}",
                     onBack = onBack,
-                    backContentDescription = if (isRtl) "بازگشت" else "Back"
+                    backContentDescription = strings.backBtn
                 )
 
                 LazyVerticalGrid(
@@ -93,7 +90,8 @@ fun BackgroundPickerScreen(
                         ThemePreviewCard(
                             item = item,
                             isSelected = item.id == settings.selectedThemeId,
-                            isRtl = isRtl,
+                            language = lang,
+                            activeLabel = strings.active,
                             onClick = { onSelectTheme(item) }
                         )
                     }
@@ -107,12 +105,14 @@ fun BackgroundPickerScreen(
 private fun ThemePreviewCard(
     item: MahnegarThemeTokens,
     isSelected: Boolean,
-    isRtl: Boolean,
+    language: AppLanguage,
+    activeLabel: String,
     onClick: () -> Unit
 ) {
     val activeTheme = LocalMahnegarTheme.current
     val thumbBitmap = rememberLazyThemeThumb(item.id)
     val ringColor = if (isSelected) item.goldHighlight else activeTheme.panelBorder
+    val displayTitle = item.localizedName(language)
 
     Box(
         modifier = Modifier
@@ -137,7 +137,7 @@ private fun ThemePreviewCard(
         if (thumbBitmap != null) {
             Image(
                 bitmap = thumbBitmap,
-                contentDescription = if (isRtl) item.nameFa else item.nameEn,
+                contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -160,8 +160,8 @@ private fun ThemePreviewCard(
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
             Text(
-                text = if (isRtl) item.nameFa else item.nameEn,
-                fontFamily = EstedadFontFamily,
+                text = displayTitle,
+                fontFamily = displayFontFamilyFor(language),
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = Color.White,
@@ -187,7 +187,7 @@ private fun ThemePreviewCard(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Check,
-                    contentDescription = if (isRtl) "فعال" else "Active",
+                    contentDescription = activeLabel,
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )

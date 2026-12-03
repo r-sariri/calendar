@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.example.calendar.AppLanguage
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -12,6 +13,7 @@ import kotlin.math.pow
 data class MahnegarThemeTokens(
     val id: String,
     val nameFa: String,
+    val nameAr: String,
     val nameEn: String,
     val assetPath: String,
     val thumbAssetPath: String,
@@ -47,6 +49,12 @@ data class MahnegarThemeTokens(
     val widgetTextHex: Int get() = textPrimary.toArgbInt()
     val widgetMutedHex: Int get() = textMuted.toArgbInt()
     val widgetAccentHex: Int get() = accent.toArgbInt()
+
+    fun localizedName(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> nameFa
+        AppLanguage.ARABIC -> nameAr
+        AppLanguage.ENGLISH -> nameEn
+    }
 }
 
 private fun Color.toArgbInt(): Int {
@@ -123,6 +131,7 @@ object MahnegarThemes {
     private fun createTheme(
         id: String,
         nameFa: String,
+        nameAr: String,
         nameEn: String,
         textPrimaryRaw: Color,
         textMutedRaw: Color,
@@ -153,6 +162,7 @@ object MahnegarThemes {
         return MahnegarThemeTokens(
             id = id,
             nameFa = nameFa,
+            nameAr = nameAr,
             nameEn = nameEn,
             assetPath = "backgrounds/$id.webp",
             thumbAssetPath = "backgrounds/${id}_thumb.webp",
@@ -188,6 +198,7 @@ object MahnegarThemes {
         createTheme(
             id = "teddy",
             nameFa = "خرس سلطنتی",
+            nameAr = "الدبدوب الملكي",
             nameEn = "Royal Teddy",
             textPrimaryRaw = Color(0xFF4A1F5E),
             textMutedRaw = Color(0xFF7A5A8C),
@@ -203,6 +214,7 @@ object MahnegarThemes {
         createTheme(
             id = "galaxy",
             nameFa = "شب کهکشانی",
+            nameAr = "ليلة المجرة",
             nameEn = "Galaxy Night",
             textPrimaryRaw = Color(0xFF1E2A5E),
             textMutedRaw = Color(0xFF4A5585),
@@ -218,6 +230,7 @@ object MahnegarThemes {
         createTheme(
             id = "emerald",
             nameFa = "باغ زمردی",
+            nameAr = "حديقة الزمرد",
             nameEn = "Emerald Garden",
             textPrimaryRaw = Color(0xFF13463A),
             textMutedRaw = Color(0xFF46705F),
@@ -233,6 +246,7 @@ object MahnegarThemes {
         createTheme(
             id = "bride",
             nameFa = "عروس گل",
+            nameAr = "عروس الزهور",
             nameEn = "Floral Bride",
             textPrimaryRaw = Color(0xFF6A2338),
             textMutedRaw = Color(0xFF8E5A6A),
@@ -248,6 +262,7 @@ object MahnegarThemes {
         createTheme(
             id = "wolf",
             nameFa = "گرگ جنگل",
+            nameAr = "ذئب الغابة",
             nameEn = "Forest Wolf",
             textPrimaryRaw = Color(0xFF17382E),
             textMutedRaw = Color(0xFF46665B),
@@ -263,6 +278,7 @@ object MahnegarThemes {
         createTheme(
             id = "supercar",
             nameFa = "ماشین شبانه",
+            nameAr = "سيارة الليل",
             nameEn = "Night Supercar",
             textPrimaryRaw = Color(0xFF112238),
             textMutedRaw = Color(0xFF44556B),
@@ -278,6 +294,7 @@ object MahnegarThemes {
         createTheme(
             id = "knight",
             nameFa = "قلعه شوالیه",
+            nameAr = "قلعة الفارس",
             nameEn = "Knight Castle",
             textPrimaryRaw = Color(0xFF2B2A33),
             textMutedRaw = Color(0xFF5A5866),
@@ -293,6 +310,7 @@ object MahnegarThemes {
         createTheme(
             id = "cyber",
             nameFa = "شهر سایبری",
+            nameAr = "مدينة السايبر",
             nameEn = "Cyber City",
             textPrimaryRaw = Color(0xFF1F1A3D),
             textMutedRaw = Color(0xFF50497A),
@@ -308,6 +326,7 @@ object MahnegarThemes {
         createTheme(
             id = "space",
             nameFa = "ماجراجوی فضا",
+            nameAr = "مستكشف الفضاء",
             nameEn = "Space Explorer",
             textPrimaryRaw = Color(0xFF0E2A3F),
             textMutedRaw = Color(0xFF3F5E78),

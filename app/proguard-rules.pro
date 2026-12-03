@@ -1,21 +1,22 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 / ProGuard optimization & keep rules for Mahnegar
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve manifest-registered components instantiated by Android system
+-keep public class com.example.MainActivity
+-keep public class com.example.widget.MahnegarWidgetProvider
+-keep public class com.example.notifications.PrayerAlarmReceiver
+-keep public class com.example.notifications.StatusWidgetUpdateReceiver
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Kotlin metadata and ViewModel constructor reflection
+-keep class kotlin.Metadata { *; }
+-keepclassmembers class * extends androidx.lifecycle.ViewModel {
+    <init>(...);
+}
+-keepclassmembers class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(...);
+}
+
+# Preserve Compose Desktop/Android annotations if needed by R8 full mode
+-dontwarn java.lang.invoke.StringConcatFactory

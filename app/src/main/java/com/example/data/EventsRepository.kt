@@ -1,9 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
 import com.example.calendar.DigitStyle
+import com.example.calendar.GregorianDate
 import com.example.calendar.HijriCalendarType
 import com.example.calendar.HijriDate
 import com.example.calendar.JalaliDate
@@ -14,12 +16,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class EventType(val emoji: String, val labelFa: String, val labelEn: String) {
-    BIRTHDAY("🎂", "تولد", "Birthday"),
-    WEDDING("💍", "سالگرد ازدواج", "Wedding"),
-    ANNIVERSARY("💐", "سالگرد", "Anniversary"),
-    REMINDER("⏰", "قرار/یادآوری", "Reminder"),
-    CUSTOM("✨", "سفارشی", "Custom");
+enum class EventType(val emoji: String, val labelFa: String, val labelAr: String, val labelEn: String) {
+    BIRTHDAY("🎂", "تولد", "عيد ميلاد", "Birthday"),
+    WEDDING("💍", "سالگرد ازدواج", "ذكرى الزواج", "Wedding"),
+    ANNIVERSARY("💐", "سالگرد", "ذكرى سنوية", "Anniversary"),
+    REMINDER("⏰", "قرار/یادآوری", "موعد/تذكير", "Reminder"),
+    CUSTOM("✨", "سفارشی", "مخصص", "Custom");
+
+    fun localizedLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> labelFa
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.ENGLISH -> labelEn
+    }
 
     companion object {
         fun fromWire(value: String): EventType =
@@ -27,9 +35,16 @@ enum class EventType(val emoji: String, val labelFa: String, val labelEn: String
     }
 }
 
-enum class EventCalendar(val labelFa: String, val labelEn: String) {
-    JALALI("شمسی", "Jalali"),
-    HIJRI("قمری", "Hijri");
+enum class EventCalendar(val labelFa: String, val labelAr: String, val labelEn: String) {
+    JALALI("شمسی", "شمسي", "Jalali"),
+    HIJRI("قمری", "هجري", "Hijri"),
+    GREGORIAN("میلادی", "ميلادي", "Gregorian");
+
+    fun localizedLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> labelFa
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.ENGLISH -> labelEn
+    }
 
     companion object {
         fun fromWire(value: String): EventCalendar =
@@ -37,10 +52,16 @@ enum class EventCalendar(val labelFa: String, val labelEn: String) {
     }
 }
 
-enum class EventRepeat(val wire: String, val labelFa: String, val labelEn: String) {
-    NONE("none", "بدون تکرار", "No repeat"),
-    MONTHLY("monthly", "هر ماه", "Every month"),
-    YEARLY("yearly", "هر سال", "Every year");
+enum class EventRepeat(val wire: String, val labelFa: String, val labelAr: String, val labelEn: String) {
+    NONE("none", "بدون تکرار", "بدون تكرار", "No repeat"),
+    MONTHLY("monthly", "هر ماه", "كل شهر", "Every month"),
+    YEARLY("yearly", "هر سال", "كل سنة", "Every year");
+
+    fun localizedLabel(lang: AppLanguage): String = when (lang) {
+        AppLanguage.PERSIAN -> labelFa
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.ENGLISH -> labelEn
+    }
 
     companion object {
         fun fromWire(value: String): EventRepeat =
@@ -49,6 +70,7 @@ enum class EventRepeat(val wire: String, val labelFa: String, val labelEn: Strin
     }
 }
 
+@Immutable
 data class PersonalEvent(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
@@ -63,37 +85,31 @@ data class PersonalEvent(
     val note: String = ""
 )
 
+@Immutable
 data class MatchedPersonalEvent(
     val event: PersonalEvent,
     val ageOrCount: Int?
 )
 
-class EventsRepository(context: Context) {
+class EventsRepository(
+    context: Context,
+    private val db: MahnegarDatabase = MahnegarDatabase.getInstance(context)
+) {
 
-    private val prefs = context.getSharedPreferences("banoo_personal_events", Context.MODE_PRIVATE)
-
-    private val _eventsFlow = MutableStateFlow(loadAllEvents())
-    val eventsFlow: StateFlow<List<PersonalEvent>> = _eventsFlow.asStateFlow()
-
-    private fun loadAllEvents(): List<PersonalEvent> {
-        val raw = prefs.getString(KEY_EVENTS, null) ?: return emptyList()
-        return parseEventsJsonArray(raw)
+    init {
+        db.migrateLegacyEventsIfNeeded(context)
     }
 
-    private fun persist(list: List<PersonalEvent>) {
-        val json = serializeEventsJsonArray(list)
-        prefs.edit().putString(KEY_EVENTS, json).apply()
-        _eventsFlow.value = list
+    private val _eventsFlow = MutableStateFlow(db.loadAllEvents())
+    val eventsFlow: StateFlow<List<PersonalEvent>> = _eventsFlow.asStateFlow()
+
+    fun reloadFromDatabase() {
+        _eventsFlow.value = db.loadAllEvents()
     }
 
     fun upsertEvent(event: PersonalEvent) {
-        val clean = event.copy(
-            title = event.title.trim(),
-            note = event.note.trim(),
-            month = event.month.coerceIn(1, 12),
-            day = event.day.coerceIn(1, 31)
-        )
-        if (clean.title.isBlank()) return
+        val clean = InputSanitizer.sanitizeEvent(event) ?: return
+        db.upsertEvent(clean)
         val current = _eventsFlow.value.toMutableList()
         val idx = current.indexOfFirst { it.id == clean.id }
         if (idx >= 0) {
@@ -101,12 +117,14 @@ class EventsRepository(context: Context) {
         } else {
             current.add(clean)
         }
-        persist(current)
+        _eventsFlow.value = current
     }
 
     fun deleteEvent(id: String) {
-        val updated = _eventsFlow.value.filterNot { it.id == id }
-        persist(updated)
+        val safeId = id.trim()
+        if (safeId.isEmpty()) return
+        db.deleteEventById(safeId)
+        _eventsFlow.value = _eventsFlow.value.filterNot { it.id == safeId }
     }
 
     fun exportAsJsonArray(): JSONArray {
@@ -132,21 +150,22 @@ class EventsRepository(context: Context) {
     }
 
     fun importFromJsonArray(arr: JSONArray): Int {
+        val maxItems = arr.length().coerceAtMost(InputSanitizer.MAX_IMPORT_ITEMS)
+        val parsedBatch = mutableListOf<PersonalEvent>()
         val merged = _eventsFlow.value.associateBy { it.id }.toMutableMap()
-        var count = 0
-        for (i in 0 until arr.length()) {
+        for (i in 0 until maxItems) {
             val obj = arr.optJSONObject(i) ?: continue
             val parsed = parseSingleEvent(obj) ?: continue
+            parsedBatch.add(parsed)
             merged[parsed.id] = parsed
-            count++
         }
-        persist(merged.values.toList())
+        if (parsedBatch.isEmpty()) return 0
+        val count = db.importEventsBatch(parsedBatch)
+        _eventsFlow.value = merged.values.toList()
         return count
     }
 
     companion object {
-        private const val KEY_EVENTS = "events"
-
         private fun escapeJsonString(s: String): String = buildString(s.length + 8) {
             append('"')
             for (ch in s) {
@@ -256,47 +275,45 @@ class EventsRepository(context: Context) {
         }
 
         fun parseEventsJsonArray(raw: String): List<PersonalEvent> {
-            return splitTopLevelJsonObjects(raw).mapNotNull { objStr ->
-                val map = parseFlatJsonObject(objStr)
-                val title = map["title"]?.trim().orEmpty()
-                if (title.isBlank()) return@mapNotNull null
-                val id = map["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-                PersonalEvent(
-                    id = id,
-                    title = title,
-                    type = EventType.fromWire(map["type"] ?: "custom"),
-                    calendar = EventCalendar.fromWire(map["calendar"] ?: "jalali"),
-                    month = (map["month"]?.toIntOrNull() ?: 1).coerceIn(1, 12),
-                    day = (map["day"]?.toIntOrNull() ?: 1).coerceIn(1, 31),
-                    year = map["year"]?.toIntOrNull() ?: 1405,
-                    repeat = EventRepeat.fromWire(map["repeat"] ?: "none"),
-                    time = map["time"]?.takeIf { it.isNotBlank() },
-                    remindDayBefore = map["remindDayBefore"]?.equals("true", ignoreCase = true) == true,
-                    note = map["note"].orEmpty()
-                )
+            if (raw.toByteArray(Charsets.UTF_8).size > InputSanitizer.MAX_IMPORT_BYTES) {
+                return emptyList()
             }
+            return splitTopLevelJsonObjects(raw)
+                .take(InputSanitizer.MAX_IMPORT_ITEMS)
+                .mapNotNull { objStr ->
+                    val map = parseFlatJsonObject(objStr)
+                    val candidate = PersonalEvent(
+                        id = InputSanitizer.sanitizeId(map["id"]),
+                        title = map["title"].orEmpty(),
+                        type = EventType.fromWire(map["type"] ?: "custom"),
+                        calendar = EventCalendar.fromWire(map["calendar"] ?: "jalali"),
+                        month = (map["month"]?.toIntOrNull() ?: 1).coerceIn(1, 12),
+                        day = (map["day"]?.toIntOrNull() ?: 1).coerceIn(1, 31),
+                        year = map["year"]?.toIntOrNull() ?: 1405,
+                        repeat = EventRepeat.fromWire(map["repeat"] ?: "none"),
+                        time = map["time"],
+                        remindDayBefore = map["remindDayBefore"]?.equals("true", ignoreCase = true) == true,
+                        note = map["note"].orEmpty()
+                    )
+                    InputSanitizer.sanitizeEvent(candidate)
+                }
         }
 
         private fun parseSingleEvent(obj: JSONObject): PersonalEvent? {
-            val title = obj.optString("title", "").trim()
-            if (title.isBlank()) return null
-            val id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() }
-            val month = obj.optInt("month", 1).coerceIn(1, 12)
-            val day = obj.optInt("day", 1).coerceIn(1, 31)
-            val year = obj.optInt("year", 1405)
-            return PersonalEvent(
-                id = id,
-                title = title,
+            val candidate = PersonalEvent(
+                id = InputSanitizer.sanitizeId(obj.optString("id", "")),
+                title = obj.optString("title", ""),
                 type = EventType.fromWire(obj.optString("type", "custom")),
                 calendar = EventCalendar.fromWire(obj.optString("calendar", "jalali")),
-                month = month,
-                day = day,
-                year = year,
+                month = obj.optInt("month", 1).coerceIn(1, 12),
+                day = obj.optInt("day", 1).coerceIn(1, 31),
+                year = obj.optInt("year", 1405),
                 repeat = EventRepeat.fromWire(obj.optString("repeat", "none")),
                 time = obj.optString("time", "").takeIf { it.isNotBlank() },
                 remindDayBefore = obj.optBoolean("remindDayBefore", false),
                 note = obj.optString("note", "")
             )
+            return InputSanitizer.sanitizeEvent(candidate)
         }
 
         fun serializeEventsJsonArray(list: List<PersonalEvent>): String = buildString {
@@ -327,31 +344,41 @@ class EventsRepository(context: Context) {
         }
 
         /**
-         * Matches a personal event against a candidate Jalali + Hijri day, handling edge cases:
+         * Matches a personal event against a candidate Jalali + Hijri + Gregorian day, handling edge cases:
          * - Day 30/31 in shorter months clamps to that month's last day.
-         * - 30 Esfand in a non-leap year clamps to 29 Esfand.
+         * - 30 Esfand / Feb 29 in a non-leap year clamps to 29 Esfand / Feb 28.
          * - Yearly events return elapsed year count (age / anniversary) when targetYear > originYear.
          */
         fun matchEventOnDate(
             event: PersonalEvent,
             jalali: JalaliDate,
             hijri: HijriDate,
-            hijriType: HijriCalendarType
+            hijriType: HijriCalendarType,
+            gregorian: GregorianDate = CalendarMath.jalaliToGregorian(jalali)
         ): MatchedPersonalEvent? {
             val ty: Int
             val tm: Int
             val td: Int
             val monthLen: Int
-            if (event.calendar == EventCalendar.JALALI) {
-                ty = jalali.year
-                tm = jalali.month
-                td = jalali.day
-                monthLen = CalendarMath.jalaliMonthLength(ty, tm)
-            } else {
-                ty = hijri.year
-                tm = hijri.month
-                td = hijri.day
-                monthLen = CalendarMath.hijriMonthLength(ty, tm, hijriType)
+            when (event.calendar) {
+                EventCalendar.JALALI -> {
+                    ty = jalali.year
+                    tm = jalali.month
+                    td = jalali.day
+                    monthLen = CalendarMath.jalaliMonthLength(ty, tm)
+                }
+                EventCalendar.HIJRI -> {
+                    ty = hijri.year
+                    tm = hijri.month
+                    td = hijri.day
+                    monthLen = CalendarMath.hijriMonthLength(ty, tm, hijriType)
+                }
+                EventCalendar.GREGORIAN -> {
+                    ty = gregorian.year
+                    tm = gregorian.month
+                    td = gregorian.day
+                    monthLen = CalendarMath.gregorianMonthLength(ty, tm)
+                }
             }
 
             val clampedTargetDay = event.day.coerceIn(1, monthLen)
@@ -383,9 +410,10 @@ class EventsRepository(context: Context) {
             allEvents: List<PersonalEvent>,
             jalali: JalaliDate,
             hijri: HijriDate,
-            hijriType: HijriCalendarType
+            hijriType: HijriCalendarType,
+            gregorian: GregorianDate = CalendarMath.jalaliToGregorian(jalali)
         ): List<MatchedPersonalEvent> {
-            return allEvents.mapNotNull { ev -> matchEventOnDate(ev, jalali, hijri, hijriType) }
+            return allEvents.mapNotNull { ev -> matchEventOnDate(ev, jalali, hijri, hijriType, gregorian) }
         }
 
         fun formatMatchedLabel(
@@ -397,14 +425,18 @@ class EventsRepository(context: Context) {
             val count = matched.ageOrCount
             if (count == null || count <= 0) return ev.title
             val num = CalendarMath.formatInt(count, digitStyle)
-            return if (language == AppLanguage.PERSIAN) {
-                when (ev.type) {
+            return when (language) {
+                AppLanguage.PERSIAN -> when (ev.type) {
                     EventType.BIRTHDAY -> "${ev.title} • تولد $num ساله"
                     EventType.WEDDING, EventType.ANNIVERSARY -> "${ev.title} • سالگرد $num ساله"
                     else -> "${ev.title} • $num ساله"
                 }
-            } else {
-                when (ev.type) {
+                AppLanguage.ARABIC -> when (ev.type) {
+                    EventType.BIRTHDAY -> "${ev.title} • العمر $num"
+                    EventType.WEDDING, EventType.ANNIVERSARY -> "${ev.title} • الذكرى الـ$num"
+                    else -> "${ev.title} • $num"
+                }
+                AppLanguage.ENGLISH -> when (ev.type) {
                     EventType.BIRTHDAY -> "${ev.title} • Age $num"
                     EventType.WEDDING, EventType.ANNIVERSARY -> "${ev.title} • ${num}y Anniversary"
                     else -> "${ev.title} • ${num}y"
@@ -422,16 +454,24 @@ class EventsRepository(context: Context) {
                 val candidateJdn = fromJdn + delta
                 val j = CalendarMath.jdnToJalali(candidateJdn)
                 val h = CalendarMath.jdnToHijri(candidateJdn, hijriOffset, hijriType)
-                if (matchEventOnDate(event, j, h, hijriType) != null) {
+                val g = CalendarMath.jdnToGregorian(candidateJdn)
+                if (matchEventOnDate(event, j, h, hijriType, g) != null) {
                     return candidateJdn
                 }
             }
-            return if (event.calendar == EventCalendar.JALALI) {
-                val len = CalendarMath.jalaliMonthLength(event.year, event.month)
-                CalendarMath.jalaliToJdn(event.year, event.month, event.day.coerceIn(1, len))
-            } else {
-                val len = CalendarMath.hijriMonthLength(event.year, event.month, hijriType)
-                CalendarMath.hijriToJdn(event.year, event.month, event.day.coerceIn(1, len), hijriOffset, hijriType)
+            return when (event.calendar) {
+                EventCalendar.JALALI -> {
+                    val len = CalendarMath.jalaliMonthLength(event.year, event.month)
+                    CalendarMath.jalaliToJdn(event.year, event.month, event.day.coerceIn(1, len))
+                }
+                EventCalendar.HIJRI -> {
+                    val len = CalendarMath.hijriMonthLength(event.year, event.month, hijriType)
+                    CalendarMath.hijriToJdn(event.year, event.month, event.day.coerceIn(1, len), hijriOffset, hijriType)
+                }
+                EventCalendar.GREGORIAN -> {
+                    val len = CalendarMath.gregorianMonthLength(event.year, event.month)
+                    CalendarMath.gregorianToJdn(event.year, event.month, event.day.coerceIn(1, len))
+                }
             }
         }
     }

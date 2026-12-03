@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -61,24 +60,29 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.data.InputSanitizer
 import com.example.data.LocationMode
 import com.example.data.UserSettings
-import com.example.prayer.IranCities
-import com.example.prayer.IranCity
-import com.example.ui.theme.EstedadFontFamily
+import com.example.i18n.AppStrings
+import com.example.prayer.GlobalCity
+import com.example.prayer.PrayerTimeCalculator
+import com.example.prayer.WorldCities
 import com.example.ui.theme.LocalMahnegarTheme
+import com.example.ui.theme.displayFontFamilyFor
 import java.util.Locale
 
+private enum class CityFilterTab { ALL, IRAN, WORLD }
+
 /**
- * Full-screen searchable Iranian city picker grouped by province,
- * shared by both Prayer Times and 7-day Weather.
+ * Full-screen searchable global city picker (~200 world cities + 43 Iranian cities),
+ * shared by both Prayer Times (with auto prayer method + DST) and 7-day Weather.
  */
 @Composable
 fun CitySelectorSheet(
     settings: UserSettings,
     locationFeedback: String?,
     onClearLocationFeedback: () -> Unit,
-    onSelectCity: (IranCity) -> Unit,
+    onSelectCity: (GlobalCity) -> Unit,
     onRequestGpsLocation: () -> Unit,
     onSaveManualCoordinates: (Double, Double) -> Unit,
     onDismiss: () -> Unit
@@ -86,9 +90,13 @@ fun CitySelectorSheet(
     val context = LocalContext.current
     val theme = LocalMahnegarTheme.current
     val lang = settings.language
-    val dir = if (lang == AppLanguage.PERSIAN) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val strings = AppStrings.forLanguage(lang)
+    val dir = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     var query by remember { mutableStateOf("") }
+    var activeTab by remember { mutableStateOf(CityFilterTab.ALL) }
     var showManualCoordsDialog by remember { mutableStateOf(false) }
+
+    val allCities = remember(context) { WorldCities.all(context) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -99,21 +107,14 @@ fun CitySelectorSheet(
         }
     }
 
-    val groupedCities = remember(query, lang) {
-        val normQuery = IranCities.normalizePersian(query)
-        val filtered = if (normQuery.isEmpty()) {
-            IranCities.all
-        } else {
-            IranCities.all.filter { city ->
-                IranCities.normalizePersian(city.nameFa).contains(normQuery) ||
-                    city.nameEn.lowercase(Locale.US).contains(normQuery) ||
-                    IranCities.normalizePersian(city.provinceFa).contains(normQuery) ||
-                    city.provinceEn.lowercase(Locale.US).contains(normQuery)
-            }
+    val groupedCities = remember(query, activeTab, lang, allCities) {
+        val base = when (activeTab) {
+            CityFilterTab.ALL -> allCities
+            CityFilterTab.IRAN -> allCities.filter { it.isIran }
+            CityFilterTab.WORLD -> allCities.filter { !it.isIran }
         }
-        filtered.groupBy { city ->
-            if (lang == AppLanguage.PERSIAN) city.provinceFa else city.provinceEn
-        }
+        val filtered = WorldCities.search(query, base)
+        filtered.groupBy { city -> city.localizedRegionOrCountry(lang) }
     }
 
     Dialog(
@@ -130,15 +131,16 @@ fun CitySelectorSheet(
                         .fillMaxSize()
                         .navigationBarsPadding()
                 ) {
+                    val subtitleText = when (lang) {
+                        AppLanguage.PERSIAN -> "مشترک برای آب‌وهوا و اوقات شرعی • فعلی: ${settings.activeLocationLabel()}"
+                        AppLanguage.ARABIC -> "مشترك للطقس ومواقيت الصلاة • الحالي: ${settings.activeLocationLabel()}"
+                        AppLanguage.ENGLISH -> "Shared for Weather & Prayer • Current: ${settings.activeLocationLabel()}"
+                    }
                     RoyalTopBar(
-                        title = if (lang == AppLanguage.PERSIAN) "انتخاب شهر" else "Select City",
-                        subtitle = if (lang == AppLanguage.PERSIAN) {
-                            "مشترک برای آب‌وهوا و اوقات شرعی • فعلی: ${settings.activeLocationLabel()}"
-                        } else {
-                            "Shared for Weather & Prayer • Current: ${settings.activeLocationLabel()}"
-                        },
+                        title = strings.citySelectorTitle,
+                        subtitle = subtitleText,
                         onBack = onDismiss,
-                        backContentDescription = if (lang == AppLanguage.PERSIAN) "بستن" else "Close"
+                        backContentDescription = strings.close
                     )
 
                     Column(
@@ -147,11 +149,13 @@ fun CitySelectorSheet(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Search box + GPS & Manual buttons inside themed header card
                         ThemedCard(showAccentDivider = false) {
                             OutlinedTextField(
                                 value = query,
-                                onValueChange = { query = it },
+                                onValueChange = { raw ->
+                                    query = InputSanitizer.stripUnsafeControlChars(raw, preserveNewlines = false)
+                                        .take(InputSanitizer.MAX_CITY_QUERY_LENGTH)
+                                },
                                 singleLine = true,
                                 leadingIcon = {
                                     Icon(
@@ -165,7 +169,7 @@ fun CitySelectorSheet(
                                         IconButton(onClick = { query = "" }) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Close,
-                                                contentDescription = if (lang == AppLanguage.PERSIAN) "پاک کردن" else "Clear",
+                                                contentDescription = strings.clear,
                                                 tint = theme.textMuted
                                             )
                                         }
@@ -173,11 +177,7 @@ fun CitySelectorSheet(
                                 },
                                 placeholder = {
                                     Text(
-                                        text = if (lang == AppLanguage.PERSIAN) {
-                                            "جستجوی شهر یا استان (مثلاً تهران، شیراز)..."
-                                        } else {
-                                            "Search city or province..."
-                                        },
+                                        text = strings.citySearchPlaceholder,
                                         color = theme.textMuted
                                     )
                                 },
@@ -195,7 +195,37 @@ fun CitySelectorSheet(
                                     .testTag("city_search_input")
                             )
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Filter Tabs: All / Iran / World
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RoyalPillButton(
+                                    text = strings.cityTabAll,
+                                    selected = activeTab == CityFilterTab.ALL,
+                                    onClick = { activeTab = CityFilterTab.ALL },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "city_tab_all"
+                                )
+                                RoyalPillButton(
+                                    text = strings.cityTabIran,
+                                    selected = activeTab == CityFilterTab.IRAN,
+                                    onClick = { activeTab = CityFilterTab.IRAN },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "city_tab_iran"
+                                )
+                                RoyalPillButton(
+                                    text = strings.cityTabWorld,
+                                    selected = activeTab == CityFilterTab.WORLD,
+                                    onClick = { activeTab = CityFilterTab.WORLD },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "city_tab_world"
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -235,7 +265,7 @@ fun CitySelectorSheet(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (lang == AppLanguage.PERSIAN) "موقعیت فعلی من" else "My Location",
+                                        text = strings.myCurrentLocation,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = theme.buttonText,
                                         maxLines = 1
@@ -243,7 +273,7 @@ fun CitySelectorSheet(
                                 }
 
                                 RoyalPillButton(
-                                    text = if (lang == AppLanguage.PERSIAN) "مختصات دستی" else "Coordinates",
+                                    text = strings.customCoordinates,
                                     selected = settings.locationMode == LocationMode.MANUAL,
                                     onClick = { showManualCoordsDialog = true },
                                     modifier = Modifier.weight(0.9f),
@@ -262,15 +292,10 @@ fun CitySelectorSheet(
                             }
                         }
 
-                        // Grouped Cities List
                         if (groupedCities.isEmpty()) {
                             ThemedCard(showAccentDivider = true) {
                                 Text(
-                                    text = if (lang == AppLanguage.PERSIAN) {
-                                        "شهری با این نام پیدا نشد"
-                                    } else {
-                                        "No matching city found"
-                                    },
+                                    text = strings.noCityFound,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = theme.textMuted,
                                     textAlign = TextAlign.Center
@@ -282,14 +307,10 @@ fun CitySelectorSheet(
                                 contentPadding = PaddingValues(bottom = 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                groupedCities.forEach { (provinceName, cities) ->
-                                    item(key = "prov_$provinceName") {
+                                groupedCities.forEach { (regionName, cities) ->
+                                    item(key = "reg_$regionName") {
                                         Text(
-                                            text = if (lang == AppLanguage.PERSIAN) {
-                                                "استان $provinceName"
-                                            } else {
-                                                "$provinceName Province"
-                                            },
+                                            text = regionName,
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                             color = theme.backdropTextColor(),
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -299,6 +320,11 @@ fun CitySelectorSheet(
                                     items(cities, key = { it.id }) { city ->
                                         val isSelected = settings.locationMode == LocationMode.CITY &&
                                             settings.selectedCityId == city.id
+                                        val autoMethod = PrayerTimeCalculator.resolveAutoMethod(
+                                            countryCode = city.countryCode,
+                                            latitude = city.latitude,
+                                            longitude = city.longitude
+                                        ).localizedName(lang)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -352,18 +378,19 @@ fun CitySelectorSheet(
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Column {
                                                     Text(
-                                                        text = if (lang == AppLanguage.PERSIAN) city.nameFa else city.nameEn,
+                                                        text = city.localizedName(lang),
                                                         style = MaterialTheme.typography.bodyLarge.copy(
                                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                                                         ),
                                                         color = theme.textPrimary
                                                     )
+                                                    val elevStr = when (lang) {
+                                                        AppLanguage.PERSIAN -> "ارتفاع ${CalendarMath.formatInt(city.elevationMeters, settings.digitStyle)} متر"
+                                                        AppLanguage.ARABIC -> "الارتفاع ${CalendarMath.formatInt(city.elevationMeters, settings.digitStyle)} م"
+                                                        AppLanguage.ENGLISH -> "${city.elevationMeters} m"
+                                                    }
                                                     Text(
-                                                        text = if (lang == AppLanguage.PERSIAN) {
-                                                            "${city.provinceFa} • ارتفاع ${CalendarMath.formatInt(city.elevationMeters, settings.digitStyle)} متر"
-                                                        } else {
-                                                            "${city.provinceEn} • ${city.elevationMeters} m"
-                                                        },
+                                                        text = "$regionName • $elevStr • $autoMethod",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = theme.textMuted
                                                     )
@@ -413,57 +440,87 @@ fun ManualCoordinatesDialog(
     onSave: (Double, Double) -> Unit
 ) {
     val theme = LocalMahnegarTheme.current
+    val strings = AppStrings.forLanguage(language)
     var latText by remember { mutableStateOf(String.format(Locale.US, "%.4f", initialLat)) }
     var lonText by remember { mutableStateOf(String.format(Locale.US, "%.4f", initialLon)) }
+    var invalidError by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
-        ThemedCard {
-            Text(
-                text = if (language == AppLanguage.PERSIAN) "مختصات جغرافیایی دستی" else "Custom Coordinates",
-                fontFamily = EstedadFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                color = theme.textPrimary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = latText,
-                onValueChange = { latText = it },
-                label = { Text(if (language == AppLanguage.PERSIAN) "عرض جغرافیایی (Latitude)" else "Latitude") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = lonText,
-                onValueChange = { lonText = it },
-                label = { Text(if (language == AppLanguage.PERSIAN) "طول جغرافیایی (Longitude)" else "Longitude") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RoyalPillButton(
-                    text = if (language == AppLanguage.PERSIAN) "انصراف" else "Cancel",
-                    selected = false,
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            ThemedCard {
+                Text(
+                    text = strings.manualCoordinatesTitle,
+                    fontFamily = displayFontFamilyFor(language),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = theme.textPrimary
                 )
-                RoyalPillButton(
-                    text = if (language == AppLanguage.PERSIAN) "ذخیره" else "Save",
-                    selected = true,
-                    onClick = {
-                        val parsedLat = latText.toDoubleOrNull() ?: initialLat
-                        val parsedLon = lonText.toDoubleOrNull() ?: initialLon
-                        onSave(parsedLat, parsedLon)
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = latText,
+                    onValueChange = {
+                        latText = it.take(18)
+                        invalidError = false
                     },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("${strings.latitudeLabel} (-90..90)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = lonText,
+                    onValueChange = {
+                        lonText = it.take(18)
+                        invalidError = false
+                    },
+                    label = { Text("${strings.longitudeLabel} (-180..180)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (invalidError) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.invalidCoordinatesErr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = theme.holiday,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RoyalPillButton(
+                        text = strings.cancel,
+                        selected = false,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RoyalPillButton(
+                        text = strings.applyCoordinatesBtn,
+                        selected = true,
+                        onClick = {
+                            val parsedLat = latText.trim().toDoubleOrNull()
+                            val parsedLon = lonText.trim().toDoubleOrNull()
+                            val coords = if (parsedLat != null && parsedLon != null) {
+                                InputSanitizer.sanitizeCoordinates(parsedLat, parsedLon)
+                            } else {
+                                null
+                            }
+                            if (coords != null) {
+                                onSave(coords.first, coords.second)
+                            } else {
+                                invalidError = true
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

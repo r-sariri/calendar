@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -35,8 +34,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,27 +80,30 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
+import com.example.calendar.CalendarSystem
+import com.example.calendar.CalendarType
 import com.example.calendar.DigitStyle
 import com.example.data.EventType
 import com.example.data.UserSettings
+import com.example.i18n.AppStrings
 import com.example.ui.CalendarDayCell
 import com.example.ui.CalendarUiState
 import com.example.ui.GridCellEntry
-import com.example.ui.theme.EstedadFontFamily
 import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.LocalTextScale
 import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.VazirmatnFontFamily
 import com.example.ui.theme.WeatherStormOrange
 import com.example.ui.theme.WeatherSunGold
+import com.example.ui.theme.displayFontFamilyFor
+import com.example.ui.theme.fontFamilyFor
 import com.example.weather.DailyForecast
 
-private data class ViewMonth(val year: Int, val month: Int)
+private data class ViewMonth(val calendarType: CalendarType, val year: Int, val month: Int)
 
 /**
  * Renders inside the single unified vertical page scroll container:
  * 1) Open artwork space (~26% top viewport)
- * 2) Header: Estedad Month & Year + Selected Day 3-Date Row
+ * 2) Header: Display font Month & Year + Selected Day 3-Date Row
  * 3) Theme-adaptive calendar grid card with strict non-overlapping 3-row cells.
  */
 @Composable
@@ -124,25 +126,35 @@ fun CalendarGrid(
     val theme = LocalMahnegarTheme.current
     val cqw = stageWidthDp / 100f
     val textScale = LocalTextScale.current
-    val isRtl = settings.language == AppLanguage.PERSIAN
+    val lang = settings.language
+    val strings = AppStrings.forLanguage(lang)
+    val isRtl = lang.isRtl
+    val bodyFont = fontFamilyFor(lang)
+    val displayFont = displayFontFamilyFor(lang)
 
     val topSpacerDp = (stageHeightDp * 0.26f - statusBarTopDp - 4f).coerceIn(96f, 210f).dp
 
-    val floatingTitleShadow = Shadow(
-        color = Color(0xCC000000),
-        offset = Offset(0f, 2f),
-        blurRadius = 10f
-    )
-    val floatingGlowShadow = Shadow(
-        color = theme.titleGlow.copy(alpha = 0.85f),
-        offset = Offset(0f, 0f),
-        blurRadius = 12f
-    )
-    val panelLightShadow = Shadow(
-        color = Color.White.copy(alpha = 0.65f),
-        offset = Offset(0f, 1f),
-        blurRadius = 0f
-    )
+    val floatingTitleShadow = remember {
+        Shadow(
+            color = Color(0xCC000000),
+            offset = Offset(0f, 2f),
+            blurRadius = 10f
+        )
+    }
+    val floatingGlowShadow = remember(theme.titleGlow) {
+        Shadow(
+            color = theme.titleGlow.copy(alpha = 0.85f),
+            offset = Offset(0f, 0f),
+            blurRadius = 12f
+        )
+    }
+    val panelLightShadow = remember {
+        Shadow(
+            color = Color.White.copy(alpha = 0.65f),
+            offset = Offset(0f, 1f),
+            blurRadius = 0f
+        )
+    }
 
     val selectedCell = state.selectedDayDetail.cell
 
@@ -175,8 +187,8 @@ fun CalendarGrid(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         ThemedArrowButton(
-                            icon = Icons.Filled.KeyboardArrowLeft,
-                            contentDescription = if (isRtl) "ماه بعد" else "Previous month",
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = if (isRtl) strings.nextMonth else strings.prevMonth,
                             cqw = cqw,
                             tag = if (isRtl) "next_month_arrow" else "prev_month_arrow",
                             onClick = if (isRtl) onNextMonth else onPreviousMonth
@@ -191,42 +203,40 @@ fun CalendarGrid(
                                 .testTag("month_title_button")
                                 .padding(horizontal = 4.dp)
                         ) {
-                            val monthName = if (isRtl) {
-                                CalendarMath.jalaliMonthsFa[state.displayedMonth - 1]
-                            } else {
-                                CalendarMath.jalaliMonthsEn[state.displayedMonth - 1]
-                            }
+                            val monthName = CalendarSystem.monthName(state.calendarType, state.displayedMonth, lang)
                             Text(
                                 text = monthName,
                                 style = TextStyle(
-                                    fontFamily = EstedadFontFamily,
+                                    fontFamily = displayFont,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = (8.4f * cqw).coerceIn(25f, 38f).sp,
+                                    fontSize = (8.4f * cqw).coerceIn(24f, 38f).sp,
                                     color = theme.titleGlow.copy(alpha = 0.58f),
                                     shadow = floatingGlowShadow
                                 ),
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = monthName,
                                 style = TextStyle(
-                                    fontFamily = EstedadFontFamily,
+                                    fontFamily = displayFont,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = (8.4f * cqw).coerceIn(25f, 38f).sp,
+                                    fontSize = (8.4f * cqw).coerceIn(24f, 38f).sp,
                                     color = theme.titleColor,
                                     shadow = floatingTitleShadow
                                 ),
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         ThemedArrowButton(
-                            icon = Icons.Filled.KeyboardArrowRight,
-                            contentDescription = if (isRtl) "ماه قبل" else "Next month",
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = if (isRtl) strings.prevMonth else strings.nextMonth,
                             cqw = cqw,
                             tag = if (isRtl) "prev_month_arrow" else "next_month_arrow",
                             onClick = if (isRtl) onPreviousMonth else onNextMonth
@@ -234,7 +244,7 @@ fun CalendarGrid(
                     }
                 }
 
-                // Year row (Vazirmatn with tabular figures for crisp Persian/Latin digits)
+                // Year row with tabular figures
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -250,7 +260,7 @@ fun CalendarGrid(
                     Text(
                         text = CalendarMath.formatInt(state.displayedYear, settings.digitStyle),
                         style = TextStyle(
-                            fontFamily = VazirmatnFontFamily,
+                            fontFamily = bodyFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = (4.4f * cqw * textScale).coerceIn(13f, 20f).sp,
                             fontFeatureSettings = "tnum",
@@ -271,7 +281,10 @@ fun CalendarGrid(
 
             Spacer(modifier = Modifier.height((1.4f * cqw).dp))
 
-            // Selected Day Three-Calendar Strip
+            // Selected Day Three-Calendar Strip (active calendar centered & bold)
+            val otherCalendars = CalendarSystem.otherCalendars(state.calendarType)
+            val firstSideCal = otherCalendars[0]
+            val secondSideCal = otherCalendars[1]
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
@@ -288,15 +301,14 @@ fun CalendarGrid(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Hijri Qamari numeric YYYY/MM/DD (never truncated)
                     Column(
-                        modifier = Modifier.weight(1.08f),
+                        modifier = Modifier.weight(1.05f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (isRtl) "قمری" else "Hijri",
+                            text = CalendarSystem.shortCalendarLabel(firstSideCal, lang),
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = (3.0f * cqw * textScale).coerceIn(10f, 14f).sp,
                                 color = theme.textMuted
@@ -306,9 +318,9 @@ fun CalendarGrid(
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Text(
-                                text = CalendarMath.formatHijriNumeric(selectedCell.hijri, settings.digitStyle),
+                                text = CalendarSystem.formatNumericDate(firstSideCal, selectedCell.jdn, lang),
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
+                                    fontFamily = bodyFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = ((3.5f * cqw) * textScale).coerceIn(11f, 16f).sp,
                                     fontFeatureSettings = "tnum",
@@ -319,28 +331,24 @@ fun CalendarGrid(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Visible,
-                                modifier = Modifier.testTag("header_hijri_date")
+                                modifier = Modifier.testTag("header_${firstSideCal.wire}_date")
                             )
                         }
                     }
 
                     ThemedDiamondSeparator(cqw = cqw)
 
-                    // Center: Jalali date
+                    // Center: Active Calendar compact date
                     Column(
-                        modifier = Modifier.weight(1.18f),
+                        modifier = Modifier.weight(1.22f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = CalendarMath.formatCompactJalali(
-                                selectedCell.jalali,
-                                settings.digitStyle,
-                                settings.language
-                            ),
+                            text = CalendarSystem.formatCompactDate(state.calendarType, selectedCell.jdn, lang),
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = ((3.9f * cqw) * textScale).coerceIn(12f, 18f).sp,
+                                fontSize = ((3.8f * cqw) * textScale).coerceIn(12f, 17.5f).sp,
                                 fontFeatureSettings = "tnum",
                                 color = if (selectedCell.isHoliday) theme.holiday else theme.textPrimary,
                                 shadow = panelLightShadow
@@ -348,22 +356,21 @@ fun CalendarGrid(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Visible,
-                            modifier = Modifier.testTag("header_jalali_date")
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("header_${state.calendarType.wire}_date")
                         )
                     }
 
                     ThemedDiamondSeparator(cqw = cqw)
 
-                    // Numeric Gregorian date
                     Column(
-                        modifier = Modifier.weight(1.02f),
+                        modifier = Modifier.weight(1.05f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (isRtl) "میلادی" else "Gregorian",
+                            text = CalendarSystem.shortCalendarLabel(secondSideCal, lang),
                             style = TextStyle(
-                                fontFamily = VazirmatnFontFamily,
+                                fontFamily = bodyFont,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = (3.0f * cqw * textScale).coerceIn(10f, 14f).sp,
                                 color = theme.textMuted
@@ -373,12 +380,9 @@ fun CalendarGrid(
                         )
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Text(
-                                text = CalendarMath.formatDigits(
-                                    CalendarMath.formatGregorianNumeric(selectedCell.gregorian),
-                                    settings.digitStyle
-                                ),
+                                text = CalendarSystem.formatNumericDate(secondSideCal, selectedCell.jdn, lang),
                                 style = TextStyle(
-                                    fontFamily = VazirmatnFontFamily,
+                                    fontFamily = bodyFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = ((3.5f * cqw) * textScale).coerceIn(11f, 16f).sp,
                                     fontFeatureSettings = "tnum",
@@ -389,7 +393,7 @@ fun CalendarGrid(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Visible,
-                                modifier = Modifier.testTag("header_gregorian_date")
+                                modifier = Modifier.testTag("header_${secondSideCal.wire}_date")
                             )
                         }
                     }
@@ -435,13 +439,9 @@ fun CalendarGrid(
                             .padding(bottom = (1.0f * cqw).dp),
                         horizontalArrangement = Arrangement.spacedBy((0.5f * cqw).dp)
                     ) {
-                        val labels = if (isRtl) {
-                            CalendarMath.weekdaysFaFull
-                        } else {
-                            CalendarMath.weekdaysEnShort
-                        }
-                        labels.forEachIndexed { idx, label ->
-                            val isFriday = idx == 6
+                        val headerPairs = CalendarSystem.weekdayHeadersShort(lang, state.weekStart)
+                        headerPairs.forEach { (dow, label) ->
+                            val isWknd = CalendarSystem.isWeekend(state.calendarType, dow)
                             Column(
                                 modifier = Modifier.weight(1f),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -449,11 +449,11 @@ fun CalendarGrid(
                                 Text(
                                     text = label,
                                     style = TextStyle(
-                                        fontFamily = EstedadFontFamily,
+                                        fontFamily = displayFont,
                                         fontWeight = FontWeight.Medium,
                                         fontSize = (if (isRtl) 3.45f * cqw * textScale else 3.7f * cqw * textScale)
                                             .coerceIn(9f, 15f).sp,
-                                        color = if (isFriday) theme.fridayColor else theme.weekdayColor,
+                                        color = if (isWknd) theme.fridayColor else theme.weekdayColor,
                                         shadow = panelLightShadow
                                     ),
                                     textAlign = TextAlign.Center,
@@ -468,7 +468,7 @@ fun CalendarGrid(
                                         .height((1.0f * cqw).dp)
                                 ) {
                                     val cy = size.height * 0.45f
-                                    val lineColor = if (isFriday) {
+                                    val lineColor = if (isWknd) {
                                         theme.fridayColor.copy(alpha = 0.72f)
                                     } else {
                                         theme.weekdayColor.copy(alpha = 0.55f)
@@ -489,7 +489,7 @@ fun CalendarGrid(
                         }
                     }
 
-                    val currentViewMonth = ViewMonth(state.displayedYear, state.displayedMonth)
+                    val currentViewMonth = ViewMonth(state.calendarType, state.displayedYear, state.displayedMonth)
                     val monthSnapshots = remember { mutableMapOf<ViewMonth, List<GridCellEntry>>() }
                     if (state.gridCells.isNotEmpty()) {
                         monthSnapshots[currentViewMonth] = state.gridCells
@@ -537,10 +537,11 @@ fun CalendarGrid(
                                         if (idx in gridCells.indices) {
                                             val entry = gridCells[idx]
                                             val cell = entry.cell
-                                            val cellKey = "${cell.jalali.year}-${cell.jalali.month}-${cell.jalali.day}"
+                                            val cellKey = "${renderedMonth.calendarType.wire}_${cell.jdn}"
                                             key(cellKey) {
                                                 DayGridCell(
                                                     cell = cell,
+                                                    calendarType = renderedMonth.calendarType,
                                                     isAdjacentMonth = !entry.isCurrentMonth,
                                                     isSelected = entry.isCurrentMonth && cell.jdn == state.selectedJdn,
                                                     weatherForecast = if (settings.showWeatherOnGrid && entry.isCurrentMonth) {
@@ -605,6 +606,7 @@ private fun ThemedDiamondSeparator(cqw: Float) {
 @Composable
 private fun DayGridCell(
     cell: CalendarDayCell,
+    calendarType: CalendarType,
     isAdjacentMonth: Boolean,
     isSelected: Boolean,
     weatherForecast: DailyForecast?,
@@ -618,20 +620,19 @@ private fun DayGridCell(
 ) {
     val theme = LocalMahnegarTheme.current
     val textScale = LocalTextScale.current
-    val isRtl = language == AppLanguage.PERSIAN
-    val dayNumberText = CalendarMath.formatInt(cell.jalali.day, digitStyle)
-    val accessibilityDesc = CalendarMath.formatFullJalali(cell.jalali, cell.jdn, digitStyle, language) +
-        if (cell.isHoliday) {
-            if (isRtl) "، تعطیل رسمی" else ", Official Holiday"
-        } else {
-            ""
-        }
+    val strings = AppStrings.forLanguage(language)
+    val isRtl = language.isRtl
+    val bodyFont = fontFamilyFor(language)
+    val dayNum = cell.primaryDayNumber
+    val dayNumberText = CalendarMath.formatInt(dayNum, digitStyle)
+    val accessibilityDesc = CalendarSystem.formatFullDate(calendarType, cell.jdn, language) +
+        if (cell.isHoliday) "، ${strings.holidayBadge}" else ""
 
     val numColor = if (cell.isHoliday) theme.holiday else theme.textPrimary
     val cellTag = if (isAdjacentMonth) {
-        "adj_day_cell_${cell.jalali.year}_${cell.jalali.month}_${cell.jalali.day}"
+        "adj_day_cell_${cell.jdn}"
     } else {
-        "day_cell_${cell.jalali.day}"
+        "day_cell_$dayNum"
     }
     val isNarrowPhone = stageWidthDp < 330f
 
@@ -718,7 +719,7 @@ private fun DayGridCell(
                         modifier = Modifier
                             .size(weatherSizeDp)
                             .clipToBounds()
-                            .testTag("grid_weather_${cell.jalali.day}")
+                            .testTag("grid_weather_$dayNum")
                     )
                 }
             }
@@ -735,7 +736,7 @@ private fun DayGridCell(
                 Text(
                     text = dayNumberText,
                     style = TextStyle(
-                        fontFamily = VazirmatnFontFamily,
+                        fontFamily = bodyFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = numberFontSp.coerceIn(13f, 22f).sp,
                         lineHeight = numberFontSp.coerceIn(13f, 22f).sp,
@@ -804,7 +805,7 @@ private fun DayGridCell(
                                         modifier = Modifier
                                             .size(markerSizeDp)
                                             .clipToBounds()
-                                            .testTag(if (isAdjacentMonth) "adj_grid_note_icon_${cell.jalali.day}" else "grid_note_icon_${cell.jalali.day}")
+                                            .testTag(if (isAdjacentMonth) "adj_grid_note_icon_$dayNum" else "grid_note_icon_$dayNum")
                                     )
                                 }
                                 if (eventCount == 1) {
@@ -818,14 +819,14 @@ private fun DayGridCell(
                                         modifier = Modifier
                                             .size(markerSizeDp)
                                             .clipToBounds()
-                                            .testTag(if (isAdjacentMonth) "adj_grid_event_icon_${cell.jalali.day}" else "grid_event_icon_${cell.jalali.day}")
+                                            .testTag(if (isAdjacentMonth) "adj_grid_event_icon_$dayNum" else "grid_event_icon_$dayNum")
                                     )
                                 } else if (eventCount >= 2) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy((0.2f * cqw).dp),
                                         modifier = Modifier.testTag(
-                                            if (isAdjacentMonth) "adj_grid_multi_event_${cell.jalali.day}" else "grid_multi_event_${cell.jalali.day}"
+                                            if (isAdjacentMonth) "adj_grid_multi_event_$dayNum" else "grid_multi_event_$dayNum"
                                         )
                                     ) {
                                         ThemedMultiEventsIcon(
@@ -840,7 +841,7 @@ private fun DayGridCell(
                                         Text(
                                             text = CalendarMath.formatInt(eventCount, digitStyle),
                                             style = TextStyle(
-                                                fontFamily = VazirmatnFontFamily,
+                                                fontFamily = bodyFont,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = ((if (isNarrowPhone) 2.2f else 2.5f) * cqw).coerceIn(7f, 11f).sp,
                                                 lineHeight = ((if (isNarrowPhone) 2.2f else 2.5f) * cqw).coerceIn(7f, 11f).sp,
@@ -1139,6 +1140,7 @@ private fun OrnamentLine(
  */
 @Composable
 fun RoyalMonthYearPickerDialog(
+    calendarType: CalendarType = CalendarType.JALALI,
     currentYear: Int,
     currentMonth: Int,
     digitStyle: DigitStyle,
@@ -1147,125 +1149,139 @@ fun RoyalMonthYearPickerDialog(
     onSelect: (year: Int, month: Int) -> Unit
 ) {
     val theme = LocalMahnegarTheme.current
-    var pickedYear by remember { mutableIntStateOf(currentYear) }
-    var pickedMonth by remember { mutableIntStateOf(currentMonth) }
-    val isRtl = language == AppLanguage.PERSIAN
-    val monthNames = if (isRtl) {
-        CalendarMath.jalaliMonthsFa
-    } else {
-        CalendarMath.jalaliMonthsEn
+    val bounds = remember(calendarType) { CalendarSystem.yearBounds(calendarType) }
+    var pickedYear by remember(calendarType, currentYear) {
+        mutableIntStateOf(currentYear.coerceIn(bounds.first, bounds.last))
     }
+    var pickedMonth by remember(currentMonth) { mutableIntStateOf(currentMonth.coerceIn(1, 12)) }
+    val strings = AppStrings.forLanguage(language)
+    val isRtl = language.isRtl
+    val monthNames = CalendarSystem.monthNames(calendarType, language)
+    val displayFont = displayFontFamilyFor(language)
 
     Dialog(onDismissRequest = onDismiss) {
-        ThemedCard(showAccentDivider = true) {
-            Text(
-                text = if (isRtl) "انتخاب ماه و سال" else "Choose Month & Year",
-                fontFamily = EstedadFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = theme.textPrimary
-            )
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            ThemedCard(showAccentDivider = true) {
+                Text(
+                    text = strings.pickMonthYear,
+                    fontFamily = displayFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = theme.textPrimary
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(theme.surfaceSoft)
-                        .border(1.dp, theme.panelBorder, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    ThemedArrowButton(
-                        icon = Icons.Filled.KeyboardArrowLeft,
-                        contentDescription = if (isRtl) "سال بعد" else "Previous year",
-                        cqw = 4f,
-                        tag = if (isRtl) "picker_year_next" else "picker_year_prev",
-                        onClick = {
-                            pickedYear = if (isRtl) (pickedYear + 1).coerceAtMost(1500) else (pickedYear - 1).coerceAtLeast(1300)
-                        }
-                    )
-                    Text(
-                        text = CalendarMath.formatInt(pickedYear, digitStyle),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = theme.textPrimary,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                    ThemedArrowButton(
-                        icon = Icons.Filled.KeyboardArrowRight,
-                        contentDescription = if (isRtl) "سال قبل" else "Next year",
-                        cqw = 4f,
-                        tag = if (isRtl) "picker_year_prev" else "picker_year_next",
-                        onClick = {
-                            pickedYear = if (isRtl) (pickedYear - 1).coerceAtLeast(1300) else (pickedYear + 1).coerceAtMost(1500)
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.height(210.dp)
-            ) {
-                items((1..12).toList()) { m ->
-                    val isSelected = m == pickedMonth
-                    Box(
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (isSelected) theme.buttonBg else theme.surfaceSoft
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) theme.accent else theme.panelBorder,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { pickedMonth = m }
-                            .testTag("picker_month_$m")
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(theme.surfaceSoft)
+                            .border(1.dp, theme.panelBorder, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
+                        ThemedArrowButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = if (isRtl) strings.nextYear else strings.prevYear,
+                            cqw = 4f,
+                            tag = if (isRtl) "picker_year_next" else "picker_year_prev",
+                            onClick = {
+                                pickedYear = if (isRtl) {
+                                    (pickedYear + 1).coerceAtMost(bounds.last)
+                                } else {
+                                    (pickedYear - 1).coerceAtLeast(bounds.first)
+                                }
+                            }
+                        )
                         Text(
-                            text = monthNames[m - 1],
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) theme.buttonText else theme.textPrimary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
+                            text = CalendarMath.formatInt(pickedYear, digitStyle),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = theme.textPrimary,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                        ThemedArrowButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = if (isRtl) strings.prevYear else strings.nextYear,
+                            cqw = 4f,
+                            tag = if (isRtl) "picker_year_prev" else "picker_year_next",
+                            onClick = {
+                                pickedYear = if (isRtl) {
+                                    (pickedYear - 1).coerceAtLeast(bounds.first)
+                                } else {
+                                    (pickedYear + 1).coerceAtMost(bounds.last)
+                                }
+                            }
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RoyalPillButton(
-                    text = if (language == AppLanguage.PERSIAN) "انصراف" else "Cancel",
-                    onClick = onDismiss,
-                    selected = false,
-                    modifier = Modifier.weight(1f),
-                    testTag = "picker_cancel"
-                )
-                RoyalPillButton(
-                    text = if (language == AppLanguage.PERSIAN) "تأیید" else "Apply",
-                    onClick = { onSelect(pickedYear, pickedMonth) },
-                    selected = true,
-                    modifier = Modifier.weight(1f),
-                    testTag = "picker_apply"
-                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.height(210.dp)
+                ) {
+                    items((1..12).toList()) { m ->
+                        val isSelected = m == pickedMonth
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) theme.buttonBg else theme.surfaceSoft
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) theme.accent else theme.panelBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { pickedMonth = m }
+                                .testTag("picker_month_$m")
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = monthNames[m - 1],
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) theme.buttonText else theme.textPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RoyalPillButton(
+                        text = strings.cancel,
+                        onClick = onDismiss,
+                        selected = false,
+                        modifier = Modifier.weight(1f),
+                        testTag = "picker_cancel"
+                    )
+                    RoyalPillButton(
+                        text = strings.apply,
+                        onClick = { onSelect(pickedYear, pickedMonth) },
+                        selected = true,
+                        modifier = Modifier.weight(1f),
+                        testTag = "picker_apply"
+                    )
+                }
             }
         }
     }

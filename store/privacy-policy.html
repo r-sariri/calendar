@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;" />
+  <title>حریم خصوصی ماه‌نگار | Mahnegar Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #f4f7ff;
+      --card: #ffffff;
+      --text: #16233b;
+      --muted: #4b5d7a;
+      --accent: #2f6fe0;
+      --border: #d9e4fb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 24px;
+    }
+    h1, h2 { color: var(--accent); margin-top: 1.2em; }
+    h1 { margin-top: 0; font-size: 1.55rem; }
+    h2 { font-size: 1.1rem; }
+    p, li { color: var(--text); font-size: 0.96rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+    section[lang="en"] { direction: ltr; text-align: left; }
+  </style>
+</head>
+<body>
+  <main>
+    <section lang="fa" dir="rtl">
+      <h1>سیاست حریم خصوصی برنامه «ماه‌نگار»</h1>
+      <p class="muted">آخرین به‌روزرسانی: ۱۴۰۵</p>
+      <p>
+        برنامه تقویم <strong>ماه‌نگار</strong> با رویکرد احترام کامل به حریم خصوصی کاربران طراحی شده است. این سند توضیح می‌دهد چه داده‌هایی پردازش می‌شوند و چگونه از آن‌ها محافظت می‌شود.
+      </p>
+      <h2>۱. ذخیره‌سازی محلی داده‌ها</h2>
+      <p>
+        تمام یادداشت‌های روزانه، رویدادهای شخصی، تنظیمات تم و انتخاب شهر به‌صورت محلی در حافظه خصوصی دستگاه شما (پایگاه‌داده SQLite و DataStore) ذخیره می‌شوند. پشتیبان‌گیری خودکار ابری اندروید غیرفعال است و هیچ نسخه‌ای از یادداشت‌های شما به سرور ارسال نمی‌شود.
+      </p>
+      <h2>۲. دسترسی موقعیت مکانی تقریبی</h2>
+      <p>
+        مجوز <code>ACCESS_COARSE_LOCATION</code> تنها زمانی و با اجازه مستقیم شما درخواست می‌شود که دکمه «موقعیت فعلی من» را لمس کنید تا نزدیک‌ترین شهر ایران برای محاسبه اوقات شرعی و پیش‌بینی آب‌وهوا انتخاب شود. هیچ ردیابی پس‌زمینه‌ای وجود ندارد.
+      </p>
+      <h2>۳. ارتباطات شبکه و هواشناسی</h2>
+      <p>
+        برای دریافت پیش‌بینی ۷ روزه آب‌وهوا، تنها مختصات جغرافیایی شهر انتخاب‌شده از طریق پروتکل امن HTTPS به سرویس Open-Meteo (و در صورت اختلال به wttr.in) ارسال می‌شود. برنامه فاقد هرگونه تبلیغ، ابزار تحلیل رفتار یا ردیاب شخص ثالث است.
+      </p>
+      <h2>۴. اعلان‌ها</h2>
+      <p>
+        مجوز <code>POST_NOTIFICATIONS</code> فقط در صورت فعال‌سازی هشدار اذان، یادآوری رویداد یا نوار وضعیت درخواست می‌شود و همه اعلان‌ها به‌صورت آفلاین روی دستگاه زمان‌بندی می‌شوند.
+      </p>
+    </section>
+
+    <hr />
+
+    <section lang="en" dir="ltr">
+      <h1>Mahnegar Privacy Policy</h1>
+      <p class="muted">Last updated: 2026</p>
+      <p>
+        <strong>Mahnegar</strong> is an offline-first calendar app built to respect your privacy. This policy explains what data the app accesses and how it is protected.
+      </p>
+      <h2>1. On-Device Data Storage</h2>
+      <p>
+        All daily notes, personal events, city preferences, and theme selections remain strictly in your device's private application storage (local SQLite database and Preferences DataStore). Automatic cloud backup is disabled.
+      </p>
+      <h2>2. Approximate Location Access</h2>
+      <p>
+        <code>ACCESS_COARSE_LOCATION</code> is optional and requested only when you explicitly tap "My Location" to resolve the nearest city for prayer times and weather forecasts. Location is never read in the background.
+      </p>
+      <h2>3. Weather Requests &amp; Zero Tracking</h2>
+      <p>
+        Weather updates transmit only the selected city coordinates over encrypted HTTPS to Open-Meteo (with wttr.in fallback). Mahnegar contains zero ads, analytics SDKs, or user trackers.
+      </p>
+      <h2>4. Notifications</h2>
+      <p>
+        <code>POST_NOTIFICATIONS</code> is requested only if you opt into prayer alerts, personal event reminders, or the ongoing calendar notification shade. All scheduling occurs offline on-device.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

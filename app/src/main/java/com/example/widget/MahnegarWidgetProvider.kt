@@ -63,7 +63,7 @@ class MahnegarWidgetProvider : AppWidgetProvider() {
             val bitmap = MahnegarWidgetSpec.renderBitmap(
                 context = context,
                 snapshot = snapshot,
-                widthPx = 920
+                widthPx = 960
             )
 
             val clickPending = PendingIntent.getActivity(

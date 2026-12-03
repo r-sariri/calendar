@@ -1,6 +1,6 @@
 {
   "name": "ماه‌نگار",
-  "description": "Mahnegar (ماه‌نگار) – Multi-theme Persian (Jalali/Shamsi) calendar with 9 selectable backgrounds, Hijri Qamari and numeric Gregorian conversion, Iranian holidays, personal recurring events, daily notes, 7-day weather, and offline prayer times.",
+  "description": "Mahnegar Calendar (تقویم ماه‌نگار) – Multi-theme Persian (Jalali/Shamsi) calendar with 9 selectable backgrounds, Hijri Qamari and numeric Gregorian conversion, Iranian holidays, personal recurring events, daily notes, 7-day weather, Qibla compass, greeting cards, countdowns, backup/restore, and offline prayer times.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
