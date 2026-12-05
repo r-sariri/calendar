@@ -6,14 +6,25 @@ import android.database.sqlite.SQLiteDatabase
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
 import com.example.billing.StoreBillingFactory
@@ -44,6 +55,7 @@ import com.example.notifications.PrayerAlarmScheduler
 import com.example.notifications.StatusWidgetNotifier
 import com.example.prayer.PrayerMethod
 import com.example.prayer.PrayerTimeCalculator
+import com.example.prayer.QiblaCalculator
 import com.example.prayer.TimezoneMode
 import com.example.ui.CalendarDayCell
 import com.example.ui.DayDetailState
@@ -52,6 +64,9 @@ import com.example.ui.components.CardInkChoice
 import com.example.ui.components.CardSizeOption
 import com.example.ui.components.GreetingCardRenderer
 import com.example.ui.components.GreetingCardRequest
+import com.example.ui.components.QiblaCompassScreen
+import com.example.ui.components.ToolsScreen
+import com.example.ui.components.TrueHeadingState
 import com.example.ui.theme.BanooRoyalTheme
 import com.example.ui.theme.MahnegarThemes
 import com.example.weather.WeatherRepository
@@ -63,6 +78,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import kotlin.math.abs
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -210,28 +226,27 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `ongoing status notification shows adaptive essentials-only compact and expanded views for fa ar en`() {
+    fun `ongoing status notification shows 6-slot compact and 3x2 expanded views for fa ar en`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         StatusWidgetNotifier.ensureChannel(context)
         val persianRegex = Regex("[\\u0600-\\u06FF\\u06F0-\\u06F9]")
 
-        val slotLabelIds = intArrayOf(
-            R.id.notif_slot_label_0,
-            R.id.notif_slot_label_1,
-            R.id.notif_slot_label_2,
-            R.id.notif_slot_label_3,
-            R.id.notif_slot_label_4,
-            R.id.notif_slot_label_5
+        val compactSlotLabelIds = intArrayOf(
+            R.id.notif_compact_slot_label_0,
+            R.id.notif_compact_slot_label_1,
+            R.id.notif_compact_slot_label_2,
+            R.id.notif_compact_slot_label_3,
+            R.id.notif_compact_slot_label_4,
+            R.id.notif_compact_slot_label_5
         )
-        val slotTimeIds = intArrayOf(
-            R.id.notif_slot_time_0,
-            R.id.notif_slot_time_1,
-            R.id.notif_slot_time_2,
-            R.id.notif_slot_time_3,
-            R.id.notif_slot_time_4,
-            R.id.notif_slot_time_5
+        val compactSlotTimeIds = intArrayOf(
+            R.id.notif_compact_slot_time_0,
+            R.id.notif_compact_slot_time_1,
+            R.id.notif_compact_slot_time_2,
+            R.id.notif_compact_slot_time_3,
+            R.id.notif_compact_slot_time_4,
+            R.id.notif_compact_slot_time_5
         )
-
         val gridSlotLabelIds = intArrayOf(
             R.id.notif_grid_slot_label_0,
             R.id.notif_grid_slot_label_1,
@@ -249,8 +264,9 @@ class ExampleRobolectricTest {
             R.id.notif_grid_slot_time_5
         )
 
-        val subdatesId = context.resources.getIdentifier("notif_subdates", "id", context.packageName)
-        assertEquals("Legacy notif_subdates ID must not exist", 0, subdatesId)
+        assertEquals(0, context.resources.getIdentifier("notif_subdates", "id", context.packageName))
+        assertEquals(0, context.resources.getIdentifier("notif_next_two", "id", context.packageName))
+        assertEquals(0, context.resources.getIdentifier("notif_slots_single_row", "id", context.packageName))
 
         listOf(AppLanguage.PERSIAN, AppLanguage.ARABIC, AppLanguage.ENGLISH).forEach { lang ->
             val settings = UserSettings(statusNotificationEnabled = true, language = lang)
@@ -274,7 +290,7 @@ class ExampleRobolectricTest {
             compactHost.addView(compactView)
             expandedHost.addView(expandedView)
             val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
-            val hSpec = View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.AT_MOST)
+            val hSpec = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
             compactHost.measure(wSpec, hSpec)
             compactHost.layout(0, 0, 1080, compactHost.measuredHeight)
             expandedHost.measure(wSpec, hSpec)
@@ -285,13 +301,6 @@ class ExampleRobolectricTest {
             val expectedDir = if (lang.isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             assertEquals(expectedDir, compactView.layoutDirection)
             assertEquals(expectedDir, expandedView.layoutDirection)
-
-            val compactNextTwo = compactView.findViewById<TextView>(R.id.notif_next_two)
-            assertNotNull(compactNextTwo)
-            assertTrue(compactNextTwo.text.toString().isNotBlank())
-            if (lang == AppLanguage.ENGLISH) {
-                assertFalse("Compact next two leaked Persian: ${compactNextTwo.text}", persianRegex.containsMatchIn(compactNextTwo.text))
-            }
 
             listOf(compactView, expandedView).forEach { root ->
                 val countdown = root.findViewById<TextView>(R.id.notif_countdown).text.toString()
@@ -308,16 +317,18 @@ class ExampleRobolectricTest {
                 }
             }
 
-            val usesTwoRows = expandedView.findViewById<View>(R.id.notif_slots_two_rows)?.visibility == View.VISIBLE
-            val activeLabels = if (usesTwoRows) gridSlotLabelIds else slotLabelIds
-            val activeTimes = if (usesTwoRows) gridSlotTimeIds else slotTimeIds
-
+            assertEquals(View.VISIBLE, expandedView.findViewById<View>(R.id.notif_slots_two_rows).visibility)
             for (i in 0..5) {
-                val label = expandedView.findViewById<TextView>(activeLabels[i]).text.toString()
-                val time = expandedView.findViewById<TextView>(activeTimes[i]).text.toString()
-                assertTrue("Slot $i label empty", label.isNotBlank())
-                assertTrue("Slot $i time empty", time.isNotBlank())
+                val compactLabel = compactView.findViewById<TextView>(compactSlotLabelIds[i]).text.toString()
+                val compactTime = compactView.findViewById<TextView>(compactSlotTimeIds[i]).text.toString()
+                val label = expandedView.findViewById<TextView>(gridSlotLabelIds[i]).text.toString()
+                val time = expandedView.findViewById<TextView>(gridSlotTimeIds[i]).text.toString()
+                assertTrue("Compact slot $i label empty", compactLabel.isNotBlank())
+                assertTrue("Compact slot $i time empty", compactTime.isNotBlank())
+                assertTrue("Grid slot $i label empty", label.isNotBlank())
+                assertTrue("Grid slot $i time empty", time.isNotBlank())
                 if (lang == AppLanguage.ENGLISH) {
+                    assertFalse("Compact slot $i leaked Persian: $compactLabel", persianRegex.containsMatchIn(compactLabel))
                     assertFalse("Slot $i label leaked Persian: $label", persianRegex.containsMatchIn(label))
                     assertFalse("Slot $i time leaked Persian: $time", persianRegex.containsMatchIn(time))
                 }
@@ -756,13 +767,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `widget text scale enlarges default typography and adaptive notification switches between 1x6 and 3x2`() {
+    fun `widget text scale enlarges default typography and notification remains bounded at high fontScale`() {
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
-        val wideCfg = android.content.res.Configuration(baseContext.resources.configuration).apply {
-            screenWidthDp = 411
-            fontScale = 1.0f
-        }
-        val wideContext = baseContext.createConfigurationContext(wideCfg)
 
         val normalTypo = MahnegarWidgetSpec.resolveTypography(WidgetTextScale.NORMAL)
         val largeTypo = MahnegarWidgetSpec.resolveTypography(WidgetTextScale.LARGE)
@@ -772,44 +778,183 @@ class ExampleRobolectricTest {
         assertTrue(largeTypo.slotTimeSp > normalTypo.slotTimeSp * 1.20f)
         assertTrue(xlTypo.slotTimeSp > largeTypo.slotTimeSp)
 
-        // Normal text + wide screen -> 1x6 single row
-        val normalSettings = UserSettings(
+        val settings = UserSettings(
             statusNotificationEnabled = true,
             widgetTextScale = WidgetTextScale.NORMAL
         )
-        val (_, normalExpanded) = StatusWidgetNotifier.buildOngoingRemoteViewsPair(wideContext, normalSettings)
-        val normalView = normalExpanded.apply(wideContext, FrameLayout(wideContext))
-        assertEquals(View.GONE, normalView.findViewById<View>(R.id.notif_slots_two_rows).visibility)
-        assertEquals(View.VISIBLE, normalView.findViewById<View>(R.id.notif_slots_single_row).visibility)
 
-        // Large text -> 3x2 two-row grid
-        val largeSettings = UserSettings(
-            statusNotificationEnabled = true,
-            widgetTextScale = WidgetTextScale.LARGE
-        )
-        val (_, largeExpanded) = StatusWidgetNotifier.buildOngoingRemoteViewsPair(wideContext, largeSettings)
-        val largeView = largeExpanded.apply(wideContext, FrameLayout(wideContext))
-        assertEquals(View.VISIBLE, largeView.findViewById<View>(R.id.notif_slots_two_rows).visibility)
-        assertEquals(View.GONE, largeView.findViewById<View>(R.id.notif_slots_single_row).visibility)
-
-        // Large system fontScale (1.3f & 2.0f) forces 3x2 even when widgetTextScale is NORMAL and renders cleanly
-        listOf(1.3f, 2.0f).forEach { sysFontScale ->
+        listOf(1.0f, 1.3f, 2.0f).forEach { sysFontScale ->
             val bigFontCfg = android.content.res.Configuration(baseContext.resources.configuration).apply {
                 screenWidthDp = 411
                 fontScale = sysFontScale
             }
             val bigFontCtx = baseContext.createConfigurationContext(bigFontCfg)
-            val (_, scaledExpanded) = StatusWidgetNotifier.buildOngoingRemoteViewsPair(bigFontCtx, normalSettings)
-            val host = FrameLayout(bigFontCtx)
-            val view = scaledExpanded.apply(bigFontCtx, host)
-            host.addView(view)
+            val density = bigFontCtx.resources.displayMetrics.density
+            val (compact, expanded) = StatusWidgetNotifier.buildOngoingRemoteViewsPair(bigFontCtx, settings)
+
+            val compactHost = FrameLayout(bigFontCtx)
+            val compactView = compact.apply(bigFontCtx, compactHost)
+            compactHost.addView(compactView)
             val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
-            val hSpec = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
-            host.measure(wSpec, hSpec)
-            host.layout(0, 0, 1080, host.measuredHeight)
-            assertTrue("Height 0 at fontScale=$sysFontScale", host.measuredHeight > 0)
-            assertEquals(View.VISIBLE, view.findViewById<View>(R.id.notif_slots_two_rows).visibility)
-            assertEquals(View.GONE, view.findViewById<View>(R.id.notif_slots_single_row).visibility)
+            val hSpec = View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.AT_MOST)
+            compactHost.measure(wSpec, hSpec)
+            compactHost.layout(0, 0, 1080, compactHost.measuredHeight)
+            val compactDp = compactHost.measuredHeight / density
+            assertTrue("Compact height invalid at fontScale=$sysFontScale: $compactDp", compactDp in 40f..66f)
+
+            val expandedHost = FrameLayout(bigFontCtx)
+            val expandedView = expanded.apply(bigFontCtx, expandedHost)
+            expandedHost.addView(expandedView)
+            expandedHost.measure(wSpec, hSpec)
+            expandedHost.layout(0, 0, 1080, expandedHost.measuredHeight)
+            val expandedDp = expandedHost.measuredHeight / density
+            assertTrue("Expanded height exceeds 256dp at fontScale=$sysFontScale: $expandedDp", expandedDp in 100f..256f)
+            assertEquals(View.VISIBLE, expandedView.findViewById<View>(R.id.notif_slots_two_rows).visibility)
+        }
+    }
+
+    @Test
+    fun `qibla guide shows hold illustration 5 steps flat warning and green aligned state`() {
+        val qiblaBearing = QiblaCalculator.calculateQiblaBearing(35.6892, 51.3890)
+        var headingState by mutableStateOf(
+            TrueHeadingState(
+                hasCompassSensor = true,
+                smoothedHeadingDeg = qiblaBearing,
+                declinationDeg = 4.0,
+                sensorAccuracy = android.hardware.SensorManager.SENSOR_STATUS_ACCURACY_HIGH,
+                tiltFromHorizontalDeg = 45.0
+            )
+        )
+        var guideSeen by mutableStateOf(false)
+
+        composeRule.setContent {
+            BanooRoyalTheme(
+                themeTokens = MahnegarThemes.defaultTheme,
+                textScale = 1.0f,
+                reduceMotion = true
+            ) {
+                QiblaCompassScreen(
+                    settings = UserSettings(language = AppLanguage.PERSIAN),
+                    hasSeenGuide = guideSeen,
+                    onSetGuideSeen = { guideSeen = it },
+                    onRequestGps = {},
+                    onBack = {},
+                    overrideHeadingState = headingState
+                )
+            }
+        }
+
+        // First launch shows guide diagram + 5 steps + checkbox + got-it button; dismiss then inspect dial & flat warning
+        composeRule.onNodeWithTag("qibla_guide_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("qibla_guide_diagram").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("qibla_guide_dont_show_checkbox").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("qibla_guide_dismiss").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("qibla_phone_front_label").performScrollTo().assertIsDisplayed().assertTextContains("جلوی گوشی")
+
+        // While phone is tilted > 35 deg: orange flat warning shown and NEVER green facing-qibla state
+        composeRule.onNodeWithTag("qibla_alignment_status").performScrollTo().assertTextContains("گوشی را افقی (خوابیده روی کف دست) نگه دارید")
+        assertFalse(
+            composeRule.onNodeWithTag("qibla_alignment_status")
+                .fetchSemanticsNode().config.toString().contains("رو به قبله هستید")
+        )
+
+        // When phone is held flat and aligned within 3 deg: green Facing Qibla state shown
+        composeRule.runOnIdle {
+            headingState = headingState.copy(tiltFromHorizontalDeg = 4.0)
+        }
+        composeRule.onNodeWithTag("qibla_alignment_status").performScrollTo().assertTextContains("رو به قبله هستید ✓")
+    }
+
+    @Test
+    fun `backup manager stores up to 3 weekly copies in filesDir backups`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        BackupManager.autoBackupDir(context).listFiles()?.forEach { it.delete() }
+
+        val settings = UserSettings(autoWeeklyBackupEnabled = true)
+        val base = 1_780_000_000_000L
+        repeat(4) { idx ->
+            val created = BackupManager.maybeRunWeeklyAutoBackup(
+                context = context,
+                settings = settings,
+                notesMap = mapOf("note:1405-01-0${idx + 1}" to "یادداشت $idx"),
+                events = emptyList(),
+                countdowns = emptyList(),
+                nowMillis = base + idx * 8L * 86_400_000L
+            )
+            assertNotNull(created)
+        }
+
+        val entries = BackupManager.listAutoBackups(context)
+        assertEquals("Should retain strictly last 3 auto-backup copies", 3, entries.size)
+        assertEquals("backups", entries.first().file.parentFile?.name)
+        assertTrue(entries[0].timestampMillis >= entries[1].timestampMillis)
+        assertTrue(entries[1].timestampMillis >= entries[2].timestampMillis)
+        val parsed = BackupManager.parseAndVerifyBackup(BackupManager.readAutoBackupText(entries[0].file)!!)
+        assertTrue(parsed is BackupParseResult.Valid)
+    }
+
+    @Test
+    fun `tools screen renders 7 equal square cards across widths and large fontScale`() {
+        var containerWidthDp by mutableStateOf(360)
+        var sysFontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2.0f, fontScale = sysFontScale)) {
+                BanooRoyalTheme(
+                    themeTokens = MahnegarThemes.defaultTheme,
+                    textScale = 1.0f,
+                    reduceMotion = true
+                ) {
+                    Box(modifier = androidx.compose.ui.Modifier.width(containerWidthDp.dp)) {
+                        ToolsScreen(
+                            settings = UserSettings(language = AppLanguage.PERSIAN),
+                            todayJdn = CalendarMath.todayJdn(),
+                            bottomBarPadding = 0.dp,
+                            onOpenConverter = {},
+                            onOpenQibla = {},
+                            onOpenCompass = {},
+                            onOpenOccasions = {},
+                            onOpenCardMaker = {},
+                            onShareTodayImage = {},
+                            onOpenWidgetPreview = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val tags = listOf(
+            "tool_card_converter",
+            "tool_card_qibla",
+            "tool_card_compass",
+            "tool_card_occasions",
+            "tool_card_card_maker",
+            "tool_card_share_today",
+            "tool_card_widget"
+        )
+
+        listOf(360 to 1.0f, 390 to 1.0f, 412 to 1.0f, 360 to 1.6f).forEach { (w, fs) ->
+            composeRule.runOnIdle {
+                containerWidthDp = w
+                sysFontScale = fs
+            }
+            composeRule.waitForIdle()
+            val boundsList = tags.map { tag ->
+                composeRule.onNodeWithTag("tools_screen").performScrollToNode(
+                    androidx.compose.ui.test.hasTestTag(tag)
+                )
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            }
+            val firstW = boundsList[0].width
+            val firstH = boundsList[0].height
+            assertTrue("Width must be positive at ($w, $fs)", firstW > 100f)
+            assertTrue("Height must be positive at ($w, $fs)", firstH > 100f)
+            boundsList.forEachIndexed { idx, rect ->
+                assertTrue("Card $idx width mismatch at ($w, $fs): ${rect.width} vs $firstW", abs(rect.width - firstW) <= 2f)
+                assertTrue("Card $idx height mismatch at ($w, $fs): ${rect.height} vs $firstH", abs(rect.height - firstH) <= 2f)
+            }
         }
     }
 

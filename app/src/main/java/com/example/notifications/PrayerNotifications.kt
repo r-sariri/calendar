@@ -438,7 +438,6 @@ object StatusWidgetNotifier {
         val dayNumberLabel: String,
         val monthLabel: String,
         val countdownSummary: String,
-        val nextTwoLine: String,
         val prayerTimes: DailyPrayerTimes,
         val nextSlot: PrayerSlot,
         val secondsUntilMidnight: Long
@@ -464,7 +463,7 @@ object StatusWidgetNotifier {
         val tomorrowTimes = PrayerTimeCalculator.calculate(nextGreg, lat, lon, settings.prayerMethod, settings.timezoneMode, tzId)
         val cal = Calendar.getInstance()
         val nowSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
-        val secondsUntilMidnight = (86400L - nowSec + 2L).coerceAtLeast(30L)
+        val secondsUntilMidnight = (86400L - nowSec + 2L).coerceAtLeast(10L)
         val nextCountdown = PrayerTimeCalculator.nextPrayerWithSeconds(
             todayTimes = times,
             tomorrowFajrMinutes = tomorrowTimes.fajrMinutes,
@@ -490,28 +489,12 @@ object StatusWidgetNotifier {
         val nextLabel = PrayerTimeCalculator.slotLabel(nextCountdown.slot, lang)
         val countdownSummary = AppStrings.forLanguage(lang).untilLabel("$remH:$remM", nextLabel)
 
-        val firstIdx = orderedPrayerSlots.indexOf(nextCountdown.slot).coerceAtLeast(0)
-        val firstSlot = orderedPrayerSlots[firstIdx]
-        val secondSlot = orderedPrayerSlots[(firstIdx + 1) % orderedPrayerSlots.size]
-        val firstMins = times.minutesFor(firstSlot)
-        val secondMins = if (firstIdx + 1 >= orderedPrayerSlots.size) {
-            tomorrowTimes.fajrMinutes
-        } else {
-            times.minutesFor(secondSlot)
-        }
-        val firstName = PrayerTimeCalculator.slotShortLabel(firstSlot, lang)
-        val firstTime = PrayerTimeCalculator.formatTime24h(firstMins, settings.digitStyle)
-        val secondName = PrayerTimeCalculator.slotShortLabel(secondSlot, lang)
-        val secondTime = PrayerTimeCalculator.formatTime24h(secondMins, settings.digitStyle)
-        val nextTwoLine = "$firstName: $firstTime  •  $secondName: $secondTime"
-
         return DailySummaryPayload(
             title = title,
             weekdayLabel = weekdayLabel,
             dayNumberLabel = dayNumberLabel,
             monthLabel = monthLabel,
             countdownSummary = countdownSummary,
-            nextTwoLine = nextTwoLine,
             prayerTimes = times,
             nextSlot = nextCountdown.slot,
             secondsUntilMidnight = secondsUntilMidnight
@@ -537,48 +520,56 @@ object StatusWidgetNotifier {
             Configuration.UI_MODE_NIGHT_YES
         val isRtl = settings.language.isRtl
 
-        val primaryColor = if (isNight) 0xFFF8FAFC.toInt() else theme.widgetTextHex
-        val mutedColor = if (isNight) 0xFFCBD5E1.toInt() else theme.widgetMutedHex
+        val surfaceBg = if (isNight) 0xFF1F242B.toInt() else 0xFFF5F6F8.toInt()
+        val rawPrimary = if (isNight) 0xFFF8FAFC.toInt() else theme.widgetTextHex
+        val rawMuted = if (isNight) 0xFFCBD5E1.toInt() else theme.widgetMutedHex
+        val primaryColor = ensureSurfaceContrast(rawPrimary, surfaceBg, towardsLight = isNight)
+        val mutedColor = ensureSurfaceContrast(rawMuted, surfaceBg, towardsLight = isNight)
         val dividerColor = if (isNight) 0x2EFFFFFF else ColorUtils.setAlphaComponent(theme.widgetBorderHex, 0x66)
         val accentHex = theme.widgetAccentHex
         val tileColor = ensureWhiteContrastTileColor(accentHex)
-        val slotHighlightTextColor = if (isNight) {
-            ColorUtils.blendARGB(accentHex, Color.WHITE, 0.44f)
-        } else {
-            ensureLightSurfaceAccentContrast(accentHex)
-        }
         val slotHighlightBgColor = if (isNight) {
             ColorUtils.setAlphaComponent(accentHex, 0x48)
         } else {
             ColorUtils.setAlphaComponent(accentHex, 0x24)
         }
+        val highlightCompositeBg = ColorUtils.compositeColors(slotHighlightBgColor, surfaceBg)
+        val baseHighlightText = if (isNight) {
+            ColorUtils.blendARGB(accentHex, Color.WHITE, 0.50f)
+        } else {
+            accentHex
+        }
+        val slotHighlightTextColor = ensureSurfaceContrast(
+            baseHighlightText,
+            highlightCompositeBg,
+            towardsLight = isNight
+        )
 
         val tileBitmap = createRoundedRectBitmap(widthPx = 144, heightPx = 144, radiusPx = 30f, fillColor = tileColor)
-        val slotHighlightBitmap = createRoundedRectBitmap(widthPx = 120, heightPx = 88, radiusPx = 20f, fillColor = slotHighlightBgColor)
 
-        val slotBgIds = intArrayOf(
-            R.id.notif_slot_bg_0,
-            R.id.notif_slot_bg_1,
-            R.id.notif_slot_bg_2,
-            R.id.notif_slot_bg_3,
-            R.id.notif_slot_bg_4,
-            R.id.notif_slot_bg_5
+        val compactSlotBgIds = intArrayOf(
+            R.id.notif_compact_slot_bg_0,
+            R.id.notif_compact_slot_bg_1,
+            R.id.notif_compact_slot_bg_2,
+            R.id.notif_compact_slot_bg_3,
+            R.id.notif_compact_slot_bg_4,
+            R.id.notif_compact_slot_bg_5
         )
-        val slotLabelIds = intArrayOf(
-            R.id.notif_slot_label_0,
-            R.id.notif_slot_label_1,
-            R.id.notif_slot_label_2,
-            R.id.notif_slot_label_3,
-            R.id.notif_slot_label_4,
-            R.id.notif_slot_label_5
+        val compactSlotLabelIds = intArrayOf(
+            R.id.notif_compact_slot_label_0,
+            R.id.notif_compact_slot_label_1,
+            R.id.notif_compact_slot_label_2,
+            R.id.notif_compact_slot_label_3,
+            R.id.notif_compact_slot_label_4,
+            R.id.notif_compact_slot_label_5
         )
-        val slotTimeIds = intArrayOf(
-            R.id.notif_slot_time_0,
-            R.id.notif_slot_time_1,
-            R.id.notif_slot_time_2,
-            R.id.notif_slot_time_3,
-            R.id.notif_slot_time_4,
-            R.id.notif_slot_time_5
+        val compactSlotTimeIds = intArrayOf(
+            R.id.notif_compact_slot_time_0,
+            R.id.notif_compact_slot_time_1,
+            R.id.notif_compact_slot_time_2,
+            R.id.notif_compact_slot_time_3,
+            R.id.notif_compact_slot_time_4,
+            R.id.notif_compact_slot_time_5
         )
         val gridSlotBgIds = intArrayOf(
             R.id.notif_grid_slot_bg_0,
@@ -606,25 +597,21 @@ object StatusWidgetNotifier {
         )
 
         val scaleMul = when (settings.widgetTextScale) {
-            WidgetTextScale.NORMAL -> 0.90f
-            WidgetTextScale.LARGE -> 1.0f
-            WidgetTextScale.EXTRA_LARGE -> 1.12f
+            WidgetTextScale.NORMAL -> 1.0f
+            WidgetTextScale.LARGE -> 1.04f
+            WidgetTextScale.EXTRA_LARGE -> 1.08f
         }
-        val cfg = context.resources.configuration
-        val useTwoRowGrid = settings.widgetTextScale != WidgetTextScale.NORMAL ||
-            (cfg.screenWidthDp in 1..359) ||
-            cfg.fontScale >= 1.25f
 
         val countdownLen = payload.countdownSummary.length
         val expandedCountdownBaseSp = when {
-            countdownLen > 28 -> 13.5f
-            countdownLen > 22 -> 15.0f
-            else -> 17.0f
+            countdownLen > 28 -> 14.5f
+            countdownLen > 22 -> 16.0f
+            else -> 17.5f
         }
-        val compactCountdownBaseSp = when {
-            countdownLen > 26 -> 12.5f
-            countdownLen > 20 -> 13.5f
-            else -> 14.5f
+        val compactCountdownDp = when {
+            countdownLen > 26 -> 11.5f
+            countdownLen > 20 -> 12.5f
+            else -> 13.0f
         }
 
         fun populateSlotContainer(
@@ -632,8 +619,9 @@ object StatusWidgetNotifier {
             bgIds: IntArray,
             labelIds: IntArray,
             timeIds: IntArray,
-            labelSp: Float,
-            timeSp: Float
+            unit: Int,
+            labelSize: Float,
+            timeSize: Float
         ) {
             orderedPrayerSlots.forEachIndexed { idx, slot ->
                 val isNext = slot == payload.nextSlot
@@ -644,11 +632,14 @@ object StatusWidgetNotifier {
                 )
                 views.setTextViewText(labelIds[idx], label)
                 views.setTextViewText(timeIds[idx], formattedTime)
-                views.setTextViewTextSize(labelIds[idx], TypedValue.COMPLEX_UNIT_SP, labelSp)
-                views.setTextViewTextSize(timeIds[idx], TypedValue.COMPLEX_UNIT_SP, timeSp)
+                views.setTextViewTextSize(labelIds[idx], unit, labelSize)
+                views.setTextViewTextSize(timeIds[idx], unit, timeSize)
                 views.setTextColor(labelIds[idx], if (isNext) slotHighlightTextColor else mutedColor)
                 views.setTextColor(timeIds[idx], if (isNext) slotHighlightTextColor else primaryColor)
-                views.setImageViewBitmap(bgIds[idx], if (isNext) slotHighlightBitmap else null)
+                views.setViewVisibility(bgIds[idx], if (isNext) View.VISIBLE else View.GONE)
+                if (isNext) {
+                    views.setInt(bgIds[idx], "setColorFilter", highlightCompositeBg)
+                }
             }
         }
 
@@ -661,54 +652,41 @@ object StatusWidgetNotifier {
             views.setTextColor(R.id.notif_countdown, primaryColor)
 
             if (isCompact) {
-                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_SP, (9.5f * scaleMul).coerceIn(8.5f, 11f))
-                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_SP, (18f * scaleMul).coerceIn(16f, 20f))
-                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_SP, (9.5f * scaleMul).coerceIn(8.5f, 11f))
-                views.setTextViewTextSize(
-                    R.id.notif_countdown,
-                    TypedValue.COMPLEX_UNIT_SP,
-                    (compactCountdownBaseSp * scaleMul).coerceIn(12f, 16f)
-                )
-                views.setTextViewText(R.id.notif_next_two, payload.nextTwoLine)
-                views.setTextColor(R.id.notif_next_two, mutedColor)
-                views.setTextViewTextSize(
-                    R.id.notif_next_two,
-                    TypedValue.COMPLEX_UNIT_SP,
-                    (13f * scaleMul).coerceIn(12f, 15.5f)
+                // Collapsed shade is capped around 64dp: lock text sizes in DIP so large system fontScale never clips.
+                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_DIP, 9.5f)
+                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_DIP, 18f)
+                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_DIP, 9.5f)
+                views.setTextViewTextSize(R.id.notif_countdown, TypedValue.COMPLEX_UNIT_DIP, compactCountdownDp)
+                populateSlotContainer(
+                    views = views,
+                    bgIds = compactSlotBgIds,
+                    labelIds = compactSlotLabelIds,
+                    timeIds = compactSlotTimeIds,
+                    unit = TypedValue.COMPLEX_UNIT_DIP,
+                    labelSize = 8f,
+                    timeSize = 10.5f
                 )
             } else {
-                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_SP, (11f * scaleMul).coerceIn(10f, 13f))
-                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_SP, (20f * scaleMul).coerceIn(18f, 23f))
-                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_SP, (11f * scaleMul).coerceIn(10f, 13f))
+                // Keep the 62dp date tile in DIP so it stays sharp and centered at high fontScale.
+                views.setTextViewTextSize(R.id.notif_weekday, TypedValue.COMPLEX_UNIT_DIP, 11f)
+                views.setTextViewTextSize(R.id.notif_day, TypedValue.COMPLEX_UNIT_DIP, 20f)
+                views.setTextViewTextSize(R.id.notif_month, TypedValue.COMPLEX_UNIT_DIP, 11f)
                 views.setTextViewTextSize(
                     R.id.notif_countdown,
                     TypedValue.COMPLEX_UNIT_SP,
-                    (expandedCountdownBaseSp * scaleMul).coerceIn(13f, 19.5f)
+                    (expandedCountdownBaseSp * scaleMul).coerceIn(14f, 19f)
                 )
 
-                if (useTwoRowGrid) {
-                    views.setViewVisibility(R.id.notif_slots_single_row, View.GONE)
-                    views.setViewVisibility(R.id.notif_slots_two_rows, View.VISIBLE)
-                    populateSlotContainer(
-                        views = views,
-                        bgIds = gridSlotBgIds,
-                        labelIds = gridSlotLabelIds,
-                        timeIds = gridSlotTimeIds,
-                        labelSp = (13f * scaleMul).coerceIn(12f, 15.5f),
-                        timeSp = (16f * scaleMul).coerceIn(15f, 19f)
-                    )
-                } else {
-                    views.setViewVisibility(R.id.notif_slots_single_row, View.VISIBLE)
-                    views.setViewVisibility(R.id.notif_slots_two_rows, View.GONE)
-                    populateSlotContainer(
-                        views = views,
-                        bgIds = slotBgIds,
-                        labelIds = slotLabelIds,
-                        timeIds = slotTimeIds,
-                        labelSp = (12.5f * scaleMul).coerceIn(11f, 14.5f),
-                        timeSp = (15f * scaleMul).coerceIn(13.5f, 17f)
-                    )
-                }
+                views.setViewVisibility(R.id.notif_slots_two_rows, View.VISIBLE)
+                populateSlotContainer(
+                    views = views,
+                    bgIds = gridSlotBgIds,
+                    labelIds = gridSlotLabelIds,
+                    timeIds = gridSlotTimeIds,
+                    unit = TypedValue.COMPLEX_UNIT_SP,
+                    labelSize = (13f * scaleMul).coerceIn(13f, 14.5f),
+                    timeSize = (18f * scaleMul).coerceIn(18f, 19.5f)
+                )
             }
         }
 
@@ -761,16 +739,22 @@ object StatusWidgetNotifier {
         return 0xFF1B7F5C.toInt()
     }
 
-    private fun ensureLightSurfaceAccentContrast(baseAccent: Int): Int {
-        var candidate = baseAccent or (0xFF shl 24)
-        val approxLightBg = 0xFFF5F6F8.toInt()
-        repeat(8) {
-            if (ColorUtils.calculateContrast(candidate, approxLightBg) >= 4.5) {
+    private fun ensureSurfaceContrast(
+        baseColor: Int,
+        bgColor: Int,
+        towardsLight: Boolean,
+        minContrast: Double = 4.5
+    ): Int {
+        var candidate = baseColor or (0xFF shl 24)
+        val targetBg = bgColor or (0xFF shl 24)
+        val targetEnd = if (towardsLight) Color.WHITE else Color.BLACK
+        repeat(12) {
+            if (ColorUtils.calculateContrast(candidate, targetBg) >= minContrast) {
                 return candidate
             }
-            candidate = ColorUtils.blendARGB(candidate, Color.BLACK, 0.20f)
+            candidate = ColorUtils.blendARGB(candidate, targetEnd, 0.20f)
         }
-        return candidate
+        return if (towardsLight) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt()
     }
 
     fun updateOngoingNotification(
@@ -815,8 +799,8 @@ object StatusWidgetNotifier {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_mahnegar)
             .setColor(theme.widgetAccentHex)
-            .setContentTitle(payload.title)
-            .setContentText(payload.countdownSummary)
+            .setContentTitle(payload.countdownSummary)
+            .setContentText(payload.title)
             .setCustomContentView(compactViews)
             .setCustomBigContentView(expandedViews)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -830,7 +814,8 @@ object StatusWidgetNotifier {
 
         nm.notify(NOTIFICATION_ID, notification)
 
-        // Update ongoing notification and widget only at next prayer transition or midnight (no polling / no wakeups)
+        // Update via non-wakeup AlarmManager.RTC at midnight, after each prayer transition,
+        // and on each minute rollover while awake/visible (no background polling service).
         val todayJdn = CalendarMath.todayJdn()
         val greg = CalendarMath.jdnToGregorian(todayJdn)
         val (lat, lon) = settings.activeCoordinates()
@@ -854,10 +839,12 @@ object StatusWidgetNotifier {
             nowSecondsOfDay = nowSec,
             digitStyle = settings.digitStyle
         )
+        val secondsUntilNextMinute = (60L - calNow.get(Calendar.SECOND)).coerceIn(1L, 60L)
         val waitSec = minOf(
             nextPrayer.secondsUntil + 2L,
-            payload.secondsUntilMidnight
-        ).coerceAtLeast(30L)
+            payload.secondsUntilMidnight,
+            secondsUntilNextMinute
+        ).coerceAtLeast(5L)
         val nextTriggerMillis = System.currentTimeMillis() + waitSec * 1000L
         val refreshPi = PendingIntent.getBroadcast(
             context,

@@ -79,14 +79,17 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal data class TrueHeadingState(
+data class TrueHeadingState(
     val hasCompassSensor: Boolean,
     val smoothedHeadingDeg: Double,
     val declinationDeg: Double,
-    val sensorAccuracy: Int
+    val sensorAccuracy: Int,
+    val tiltFromHorizontalDeg: Double = 0.0
 ) {
     val needsCalibration: Boolean
         get() = hasCompassSensor && sensorAccuracy < SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+    val isFlat: Boolean
+        get() = !hasCompassSensor || QiblaCalculator.isPhoneFlat(tiltFromHorizontalDeg)
 }
 
 @Composable
@@ -107,6 +110,7 @@ internal fun rememberTrueNorthHeading(lat: Double, lon: Double): TrueHeadingStat
     val hasCompassSensor = rotationSensor != null || (accelSensor != null && magSensor != null)
 
     var smoothedHeading by remember { mutableDoubleStateOf(0.0) }
+    var smoothedTiltDeg by remember { mutableDoubleStateOf(0.0) }
     var sensorAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
 
     val declinationDeg = remember(lat, lon) {
@@ -132,12 +136,27 @@ internal fun rememberTrueNorthHeading(lat: Double, lon: Double): TrueHeadingStat
             var hasAccel = false
             var hasMag = false
 
+            var hasHeadingSample = false
+            var hasTiltSample = false
+
             fun applyTrueHeading(magneticAzimuthDeg: Double) {
                 val trueHeading = ((magneticAzimuthDeg + declinationDeg) % 360.0 + 360.0) % 360.0
-                smoothedHeading = QiblaCalculator.smoothAzimuth(smoothedHeading, trueHeading, alpha = 0.16)
+                smoothedHeading = if (!hasHeadingSample) {
+                    hasHeadingSample = true
+                    trueHeading
+                } else {
+                    QiblaCalculator.smoothAzimuth(smoothedHeading, trueHeading, alpha = 0.16)
+                }
             }
 
             fun mapMatrixToDisplayAndReadAzimuth() {
+                val rawTilt = QiblaCalculator.tiltDegreesFromRotationMatrixZ(rotationMatrix[8].toDouble())
+                smoothedTiltDeg = if (!hasTiltSample) {
+                    hasTiltSample = true
+                    rawTilt
+                } else {
+                    smoothedTiltDeg * 0.72 + rawTilt * 0.28
+                }
                 val rotation = currentDisplayRotationCompat(context)
                 val (axisX, axisY) = when (rotation) {
                     Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
@@ -203,7 +222,8 @@ internal fun rememberTrueNorthHeading(lat: Double, lon: Double): TrueHeadingStat
         hasCompassSensor = hasCompassSensor,
         smoothedHeadingDeg = smoothedHeading,
         declinationDeg = declinationDeg,
-        sensorAccuracy = sensorAccuracy
+        sensorAccuracy = sensorAccuracy,
+        tiltFromHorizontalDeg = smoothedTiltDeg
     )
 }
 

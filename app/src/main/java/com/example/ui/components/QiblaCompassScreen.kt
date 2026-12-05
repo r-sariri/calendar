@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +32,13 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -53,6 +58,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,9 +88,10 @@ import kotlin.math.sin
 fun QiblaCompassScreen(
     settings: UserSettings,
     hasSeenGuide: Boolean = false,
-    onMarkGuideSeen: () -> Unit = {},
+    onSetGuideSeen: (Boolean) -> Unit = {},
     onRequestGps: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    overrideHeadingState: TrueHeadingState? = null
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -102,8 +109,10 @@ fun QiblaCompassScreen(
         QiblaCalculator.cardinalDirection(qiblaBearing, lang)
     }
 
-    val headingState = rememberTrueNorthHeading(lat = lat, lon = lon)
+    val liveHeadingState = rememberTrueNorthHeading(lat = lat, lon = lon)
+    val headingState = overrideHeadingState ?: liveHeadingState
     var showGuide by rememberSaveable(hasSeenGuide) { mutableStateOf(!hasSeenGuide) }
+    var dontShowAgain by rememberSaveable(hasSeenGuide) { mutableStateOf(hasSeenGuide) }
     var calibrationDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(headingState.needsCalibration) {
         if (!headingState.needsCalibration) {
@@ -114,8 +123,9 @@ fun QiblaCompassScreen(
     val signedDelta = remember(headingState.smoothedHeadingDeg, qiblaBearing) {
         QiblaCalculator.shortestSignedAngleDelta(headingState.smoothedHeadingDeg, qiblaBearing)
     }
-    val aligned = remember(signedDelta, headingState.hasCompassSensor, headingState.needsCalibration) {
-        headingState.hasCompassSensor && !headingState.needsCalibration && abs(signedDelta) <= 3.0
+    val isFlat = headingState.isFlat
+    val aligned = remember(signedDelta, headingState.hasCompassSensor, headingState.needsCalibration, isFlat) {
+        headingState.hasCompassSensor && !headingState.needsCalibration && isFlat && abs(signedDelta) <= 3.0
     }
     var wasAligned by remember { mutableStateOf(false) }
     LaunchedEffect(aligned) {
@@ -124,6 +134,11 @@ fun QiblaCompassScreen(
         }
         wasAligned = aligned
     }
+
+    val isDarkCard = theme.cardBg.luminance() < 0.35f
+    val alignedGreen = if (isDarkCard) Color(0xFF34D399) else SuccessMint
+    val flatWarningAccent = if (isDarkCard) Color(0xFFFB923C) else Color(0xFFC2410C)
+    val flatWarningBg = if (isDarkCard) Color(0xFF431407) else Color(0xFFFFEDD5)
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -149,7 +164,7 @@ fun QiblaCompassScreen(
                         IconButton(
                             onClick = { showGuide = !showGuide },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(theme.gearBg)
                                 .border(1.4.dp, theme.panelBorder, CircleShape)
@@ -180,7 +195,7 @@ fun QiblaCompassScreen(
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     text = strings.qiblaGuideTitle,
@@ -189,17 +204,54 @@ fun QiblaCompassScreen(
                                     fontSize = 17.sp,
                                     color = theme.accent
                                 )
+
+                                QiblaHoldIllustration(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(114.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(theme.surfaceSoft)
+                                        .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
+                                        .testTag("qibla_guide_diagram")
+                                )
+
                                 Text(
                                     text = strings.qiblaGuideSteps,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                                     color = theme.textPrimary
                                 )
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { dontShowAgain = !dontShowAgain }
+                                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                                        .testTag("qibla_guide_dont_show_checkbox"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = dontShowAgain,
+                                        onCheckedChange = { dontShowAgain = it },
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = theme.accent,
+                                            uncheckedColor = theme.textMuted
+                                        )
+                                    )
+                                    Text(
+                                        text = strings.qiblaDontShowAgain,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = theme.textPrimary
+                                    )
+                                }
+
                                 RoyalPillButton(
-                                    text = strings.dismiss,
+                                    text = strings.qiblaGotItBtn,
                                     selected = true,
                                     onClick = {
                                         showGuide = false
-                                        onMarkGuideSeen()
+                                        onSetGuideSeen(dontShowAgain)
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     testTag = "qibla_guide_dismiss"
@@ -215,16 +267,35 @@ fun QiblaCompassScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // Strictly 3 mutually-exclusive states for the one-sentence status banner:
+                                // 1) tilted > 35° -> orange flat-phone warning
+                                // 2) |diff| <= 3° and flat and reliable -> green "Facing Qibla ✓"
+                                // 3) otherwise -> shortest turn direction + angle
                                 val deltaDeg = CalendarMath.formatInt(abs(signedDelta).roundToInt(), settings.digitStyle)
-                                val turnMessage = when {
-                                    aligned -> "${strings.qiblaAlignedMsg} ✓"
-                                    abs(signedDelta) <= 20.0 -> {
-                                        val dirText = if (signedDelta > 0) strings.qiblaTurnRight else strings.qiblaTurnLeft
-                                        "$dirText ($deltaDeg°)"
+                                val bannerBg: Color
+                                val bannerBorder: Color
+                                val bannerTextColor: Color
+                                val statusMessage: String
+
+                                when {
+                                    !isFlat -> {
+                                        bannerBg = flatWarningBg
+                                        bannerBorder = flatWarningAccent
+                                        bannerTextColor = flatWarningAccent
+                                        statusMessage = strings.qiblaHoldFlatWarning
+                                    }
+                                    aligned -> {
+                                        bannerBg = alignedGreen.copy(alpha = 0.16f)
+                                        bannerBorder = alignedGreen
+                                        bannerTextColor = alignedGreen
+                                        statusMessage = "${strings.qiblaAlignedMsg} ✓"
                                     }
                                     else -> {
-                                        val dirText = if (signedDelta > 0) strings.qiblaTurnMoreRight else strings.qiblaTurnMoreLeft
-                                        "$dirText ($deltaDeg°)"
+                                        bannerBg = theme.surfaceSoft
+                                        bannerBorder = theme.panelBorder
+                                        bannerTextColor = theme.accent
+                                        val dirText = if (signedDelta > 0) strings.qiblaTurnRight else strings.qiblaTurnLeft
+                                        statusMessage = "$dirText ($deltaDeg°)"
                                     }
                                 }
 
@@ -232,21 +303,17 @@ fun QiblaCompassScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(if (aligned) SuccessMint.copy(alpha = 0.16f) else theme.surfaceSoft)
-                                        .border(
-                                            1.2.dp,
-                                            if (aligned) SuccessMint else theme.panelBorder,
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .background(bannerBg)
+                                        .border(1.2.dp, bannerBorder, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = turnMessage,
+                                        text = statusMessage,
                                         fontFamily = displayFont,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                        color = if (aligned) SuccessMint else theme.accent,
+                                        fontSize = 16.sp,
+                                        color = bannerTextColor,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.testTag("qibla_alignment_status")
                                     )
@@ -256,27 +323,27 @@ fun QiblaCompassScreen(
                                     modifier = Modifier
                                         .fillMaxWidth(0.84f)
                                         .aspectRatio(1f)
-                                        .padding(6.dp)
+                                        .padding(4.dp)
                                         .testTag("qibla_compass_dial"),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     val dialBg = theme.surfaceSoft
-                                    val ringColor = if (aligned) SuccessMint else theme.panelBorder
+                                    val ringColor = if (aligned) alignedGreen else theme.panelBorder
                                     val tickColor = theme.textMuted
                                     val northColor = theme.holiday
                                     val qiblaGold = theme.goldHighlight
-                                    val primaryColor = theme.textPrimary
                                     val accentColor = theme.accent
+                                    val markerColor = if (aligned) alignedGreen else accentColor
 
                                     Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val r = minOf(size.width, size.height) * 0.46f
+                                        val r = minOf(size.width, size.height) * 0.41f
                                         val cx = size.width / 2f
-                                        val cy = size.height / 2f
+                                        val cy = size.height * 0.54f
 
                                         if (aligned) {
                                             drawCircle(
-                                                color = SuccessMint.copy(alpha = 0.22f),
-                                                radius = r * 1.08f,
+                                                color = alignedGreen.copy(alpha = 0.22f),
+                                                radius = r * 1.10f,
                                                 center = Offset(cx, cy)
                                             )
                                         }
@@ -289,7 +356,7 @@ fun QiblaCompassScreen(
                                             color = ringColor,
                                             radius = r,
                                             center = Offset(cx, cy),
-                                            style = Stroke(width = if (aligned) 6f else 3.2f)
+                                            style = Stroke(width = if (aligned) 6.5f else 3.2f)
                                         )
 
                                         // Subtle True North reference ring
@@ -313,7 +380,7 @@ fun QiblaCompassScreen(
                                         val pointerAngle = (qiblaBearing - headingState.smoothedHeadingDeg).toFloat()
                                         rotate(degrees = pointerAngle, pivot = Offset(cx, cy)) {
                                             val arrowPath = Path().apply {
-                                                moveTo(cx, cy - r * 0.80f)
+                                                moveTo(cx, cy - r * 0.82f)
                                                 lineTo(cx - r * 0.13f, cy - r * 0.42f)
                                                 lineTo(cx - r * 0.045f, cy - r * 0.42f)
                                                 lineTo(cx - r * 0.045f, cy + r * 0.24f)
@@ -324,9 +391,9 @@ fun QiblaCompassScreen(
                                             }
                                             drawPath(
                                                 path = arrowPath,
-                                                color = if (aligned) SuccessMint else qiblaGold
+                                                color = if (aligned) alignedGreen else qiblaGold
                                             )
-                                            // Kaaba emblem at center-head
+                                            // Kaaba emblem at arrow head
                                             val kSize = r * 0.14f
                                             drawRect(
                                                 color = Color(0xFF141820),
@@ -341,15 +408,47 @@ fun QiblaCompassScreen(
                                             )
                                         }
 
-                                        drawCircle(color = accentColor, radius = 10f, center = Offset(cx, cy))
-                                        drawLine(
-                                            color = primaryColor,
-                                            start = Offset(cx, cy - r * 1.05f),
-                                            end = Offset(cx, cy - r * 0.90f),
-                                            strokeWidth = 4.5f,
-                                            cap = StrokeCap.Round
-                                        )
+                                        drawCircle(color = accentColor, radius = 9.dp.toPx() * 0.5f, center = Offset(cx, cy))
+
+                                        // Fixed 14dp solid triangle outside top of dial pointing down into the dial
+                                        val triHeightPx = 14.dp.toPx()
+                                        val triHalfBasePx = 8.5.dp.toPx()
+                                        val tipY = cy - r - 2.dp.toPx()
+                                        val baseY = tipY - triHeightPx
+                                        val topTriangle = Path().apply {
+                                            moveTo(cx, tipY)
+                                            lineTo(cx - triHalfBasePx, baseY)
+                                            lineTo(cx + triHalfBasePx, baseY)
+                                            close()
+                                        }
+                                        drawPath(path = topTriangle, color = markerColor)
                                     }
+                                }
+
+                                // Tiny label under the dial indicating the top marker meaning
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 2.dp)
+                                ) {
+                                    val labelMarkerColor = if (aligned) alignedGreen else theme.accent
+                                    Canvas(modifier = Modifier.size(10.dp)) {
+                                        val p = Path().apply {
+                                            moveTo(size.width / 2f, size.height)
+                                            lineTo(0f, 0f)
+                                            lineTo(size.width, 0f)
+                                            close()
+                                        }
+                                        drawPath(p, color = labelMarkerColor)
+                                    }
+                                    Text(
+                                        text = strings.qiblaPhoneFrontLabel,
+                                        fontFamily = bodyFont,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = if (aligned) alignedGreen else theme.textMuted,
+                                        modifier = Modifier.testTag("qibla_phone_front_label")
+                                    )
                                 }
                             }
                         }
@@ -453,5 +552,111 @@ fun QiblaCompassScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Top-down Compose Canvas illustration showing a hand holding a flat, screen-up phone
+ * whose top edge points forward away from the user's chest.
+ */
+@Composable
+private fun QiblaHoldIllustration(modifier: Modifier = Modifier) {
+    val theme = LocalMahnegarTheme.current
+    val palmFill = theme.accent.copy(alpha = 0.14f)
+    val palmStroke = theme.accent.copy(alpha = 0.55f)
+    val phoneBody = theme.cardBg
+    val phoneBorder = theme.textPrimary
+    val arrowColor = theme.accent
+    val goldColor = theme.goldHighlight
+    val mutedColor = theme.textMuted
+
+    Canvas(modifier = modifier.padding(8.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height * 0.56f
+        val phoneW = 46.dp.toPx()
+        val phoneH = 66.dp.toPx()
+
+        // User chest arc at very bottom
+        drawArc(
+            color = mutedColor.copy(alpha = 0.35f),
+            startAngle = 200f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(cx - 54.dp.toPx(), size.height - 14.dp.toPx()),
+            size = Size(108.dp.toPx(), 26.dp.toPx()),
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Open palm & fingers under the flat phone
+        drawRoundRect(
+            color = palmFill,
+            topLeft = Offset(cx - phoneW * 0.72f, cy - phoneH * 0.36f),
+            size = Size(phoneW * 1.44f, phoneH * 0.86f),
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
+        )
+        drawRoundRect(
+            color = palmStroke,
+            topLeft = Offset(cx - phoneW * 0.72f, cy - phoneH * 0.36f),
+            size = Size(phoneW * 1.44f, phoneH * 0.86f),
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+
+        // Flat screen-up smartphone
+        val phoneTop = cy - phoneH / 2f
+        val phoneLeft = cx - phoneW / 2f
+        drawRoundRect(
+            color = phoneBody,
+            topLeft = Offset(phoneLeft, phoneTop),
+            size = Size(phoneW, phoneH),
+            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+        )
+        drawRoundRect(
+            color = phoneBorder,
+            topLeft = Offset(phoneLeft, phoneTop),
+            size = Size(phoneW, phoneH),
+            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            style = Stroke(width = 2.dp.toPx())
+        )
+
+        // Front camera dot at TOP edge of the phone screen
+        drawCircle(
+            color = phoneBorder,
+            radius = 2.2.dp.toPx(),
+            center = Offset(cx, phoneTop + 6.dp.toPx())
+        )
+
+        // Mini dial circle + gold needle inside the flat screen
+        drawCircle(
+            color = arrowColor.copy(alpha = 0.25f),
+            radius = 12.dp.toPx(),
+            center = Offset(cx, cy + 2.dp.toPx()),
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+        drawLine(
+            color = goldColor,
+            start = Offset(cx, cy + 2.dp.toPx()),
+            end = Offset(cx + 6.dp.toPx(), cy - 6.dp.toPx()),
+            strokeWidth = 2.4.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // Prominent forward arrow from the TOP edge pointing straight ahead (away from chest)
+        val arrowStartY = phoneTop - 4.dp.toPx()
+        val arrowEndY = 4.dp.toPx()
+        drawLine(
+            color = arrowColor,
+            start = Offset(cx, arrowStartY),
+            end = Offset(cx, arrowEndY + 5.dp.toPx()),
+            strokeWidth = 3.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        val tipPath = Path().apply {
+            moveTo(cx, arrowEndY)
+            lineTo(cx - 6.dp.toPx(), arrowEndY + 9.dp.toPx())
+            lineTo(cx + 6.dp.toPx(), arrowEndY + 9.dp.toPx())
+            close()
+        }
+        drawPath(tipPath, color = arrowColor)
     }
 }

@@ -756,7 +756,11 @@ class BanooViewModel(
     }
 
     fun markQiblaGuideSeen() {
-        viewModelScope.launch { settingsRepo.markQiblaGuideSeen() }
+        setQiblaGuideSeen(true)
+    }
+
+    fun setQiblaGuideSeen(seen: Boolean) {
+        viewModelScope.launch { settingsRepo.setHasSeenQiblaGuide(seen) }
     }
 
     fun setSelectedThemeId(themeId: String) {

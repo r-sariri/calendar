@@ -359,7 +359,11 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun markQiblaGuideSeen() {
-        context.banooDataStore.edit { it[Keys.SEEN_QIBLA_GUIDE] = true }
+        setHasSeenQiblaGuide(true)
+    }
+
+    suspend fun setHasSeenQiblaGuide(seen: Boolean) {
+        context.banooDataStore.edit { it[Keys.SEEN_QIBLA_GUIDE] = seen }
     }
 
     suspend fun setShowWeatherOnGrid(show: Boolean) {

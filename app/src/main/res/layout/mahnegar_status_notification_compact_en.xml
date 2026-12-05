@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/notif_compact_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -33,35 +34,56 @@
             <TextView
                 android:id="@+id/notif_weekday"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="10dp"
+                android:autoSizeMinTextSize="7dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
+                android:fallbackLineSpacing="false"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FFFFFFFF"
-                android:textSize="9.5sp" />
+                android:textSize="9.5dp"
+                tools:targetApi="28" />
 
             <TextView
                 android:id="@+id/notif_day"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1.8"
+                android:autoSizeMaxTextSize="19dp"
+                android:autoSizeMinTextSize="13dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
+                android:fallbackLineSpacing="false"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FFFFFFFF"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:textSize="18dp"
+                android:textStyle="bold"
+                tools:targetApi="28" />
 
             <TextView
                 android:id="@+id/notif_month"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="10dp"
+                android:autoSizeMinTextSize="7dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
+                android:fallbackLineSpacing="false"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#FFFFFFFF"
-                android:textSize="9.5sp" />
+                android:textSize="9.5dp"
+                tools:targetApi="28" />
         </LinearLayout>
     </FrameLayout>
 
@@ -75,25 +97,77 @@
         <TextView
             android:id="@+id/notif_countdown"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="20dp"
+            android:autoSizeMaxTextSize="13.5dp"
+            android:autoSizeMinTextSize="9dp"
+            android:autoSizeStepGranularity="0.5dp"
+            android:autoSizeTextType="uniform"
             android:ellipsize="end"
-            android:gravity="start"
+            android:fallbackLineSpacing="false"
+            android:gravity="start|center_vertical"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textAlignment="viewStart"
-            android:textSize="14.5sp"
-            android:textStyle="bold" />
+            android:textSize="13dp"
+            android:textStyle="bold"
+            tools:targetApi="28" />
 
-        <TextView
-            android:id="@+id/notif_next_two"
+        <LinearLayout
+            android:id="@+id/notif_compact_slots_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:gravity="start"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingTop="3dp"
-            android:textAlignment="viewStart"
-            android:textSize="13sp" />
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingTop="2dp"
+            android:weightSum="6">
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_0" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_0" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_1" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_1" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_1" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_2" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_2" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_2" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_3" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_3" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_4" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_4" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <ImageView android:id="@+id/notif_compact_slot_bg_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/notif_highlight_pill" android:visibility="gone" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <TextView android:id="@+id/notif_compact_slot_label_5" android:layout_width="match_parent" android:layout_height="13dp" android:autoSizeMaxTextSize="8.5dp" android:autoSizeMinTextSize="6dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="8dp" tools:targetApi="28" />
+                    <TextView android:id="@+id/notif_compact_slot_time_5" android:layout_width="match_parent" android:layout_height="16dp" android:autoSizeMaxTextSize="11dp" android:autoSizeMinTextSize="7.5dp" android:autoSizeStepGranularity="0.5dp" android:autoSizeTextType="uniform" android:fallbackLineSpacing="false" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="10.5dp" android:textStyle="bold" tools:targetApi="28" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

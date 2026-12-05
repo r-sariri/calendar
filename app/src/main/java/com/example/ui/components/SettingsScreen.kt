@@ -89,6 +89,7 @@ import com.example.calendar.AppLanguage
 import com.example.calendar.CalendarMath
 import com.example.calendar.CalendarType
 import com.example.calendar.WeekStartDay
+import com.example.data.AutoBackupEntry
 import com.example.data.BackupManager
 import com.example.data.BackupParseResult
 import com.example.data.InputSanitizer
@@ -102,6 +103,7 @@ import com.example.ui.theme.LocalMahnegarTheme
 import com.example.ui.theme.SuccessMint
 import com.example.ui.theme.displayFontFamilyFor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -109,6 +111,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.runtime.LaunchedEffect
+import com.example.calendar.CalendarSystem
 
 /**
  * Full-screen Settings tab (Tab 5) organized into 7 clean themed cards:
@@ -190,25 +194,52 @@ fun SettingsScreen(
     var backupStatusMsg by remember { mutableStateOf<String?>(null) }
     var backupStatusIsError by remember { mutableStateOf(false) }
     var pendingRestorePayload by remember { mutableStateOf<ParsedBackupPayload?>(null) }
+    var backupSavedDialogMsg by remember { mutableStateOf<String?>(null) }
+    var backupSavedShareUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingExportFileName by remember { mutableStateOf("mahnegar-backup.json") }
+    var autoBackups by remember { mutableStateOf<List<AutoBackupEntry>>(emptyList()) }
+    var autoBackupRefreshNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(backupExpanded, settings.autoWeeklyBackupEnabled, notifRefreshTick, autoBackupRefreshNonce) {
+        if (settings.autoWeeklyBackupEnabled) {
+            delay(150L)
+        }
+        autoBackups = withContext(Dispatchers.IO) {
+            BackupManager.listAutoBackups(context)
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
+            val fileName = pendingExportFileName
             scope.launch {
                 val json = onExportBackupJson()
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
+                val exportOutcome = withContext(Dispatchers.IO) {
+                    val ok = runCatching {
                         context.contentResolver.openOutputStream(uri)?.use { out ->
                             out.write(json.toByteArray(Charsets.UTF_8))
+                            out.flush()
                         } ?: return@runCatching false
                         true
                     }.getOrDefault(false)
+                    if (!ok) return@withContext null
+                    val loc = BackupManager.resolveDocumentDisplayLocation(context, uri, fileName)
+                    val shareUri = BackupManager.writeShareableBackupCopy(context, fileName, json)
+                    loc to shareUri
                 }
-                val msg = if (ok) strings.backupSavedSuccess else strings.backupSaveFailed
-                backupStatusMsg = msg
-                backupStatusIsError = !ok
-                onShowFeedback(msg)
+                if (exportOutcome != null) {
+                    backupStatusMsg = null
+                    backupStatusIsError = false
+                    backupSavedShareUri = exportOutcome.second
+                    backupSavedDialogMsg = strings.backupSavedDialogPickedMsg(exportOutcome.first)
+                } else {
+                    val msg = strings.backupSaveFailed
+                    backupStatusMsg = msg
+                    backupStatusIsError = true
+                    onShowFeedback(msg)
+                }
             }
         }
     }
@@ -773,6 +804,23 @@ fun SettingsScreen(
                         }
                     }
 
+                    val lastManualBackupFormatted = remember(
+                        settings.lastBackupMillis,
+                        settings.calendarType,
+                        settings.language,
+                        settings.digitStyle
+                    ) {
+                        formatBackupDateTime(settings.lastBackupMillis, settings)
+                    }
+                    Text(
+                        text = strings.lastManualBackupLabel(lastManualBackupFormatted),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.textMuted,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_last_backup_label")
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -785,7 +833,26 @@ fun SettingsScreen(
                                 .background(theme.buttonBg)
                                 .clickable {
                                     val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                                    exportBackupLauncher.launch("mahnegar-backup-$stamp.json")
+                                    val fileName = "mahnegar-backup-$stamp.json"
+                                    pendingExportFileName = fileName
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        scope.launch {
+                                            val json = onExportBackupJson()
+                                            val saved = withContext(Dispatchers.IO) {
+                                                BackupManager.saveManualBackupToDownloads(context, fileName, json)
+                                            }
+                                            if (saved != null) {
+                                                backupStatusMsg = null
+                                                backupStatusIsError = false
+                                                backupSavedShareUri = saved.shareUri
+                                                backupSavedDialogMsg = strings.backupSavedDialogPublicMsg(saved.fileName)
+                                            } else {
+                                                exportBackupLauncher.launch(fileName)
+                                            }
+                                        }
+                                    } else {
+                                        exportBackupLauncher.launch(fileName)
+                                    }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 10.dp)
                                 .testTag("settings_export_backup_button"),
@@ -836,6 +903,15 @@ fun SettingsScreen(
                         }
                     }
 
+                    Text(
+                        text = strings.restorePickHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = theme.textMuted,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("restore_pick_hint")
+                    )
+
                     if (!backupStatusMsg.isNullOrBlank()) {
                         Text(
                             text = backupStatusMsg.orEmpty(),
@@ -851,15 +927,123 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         title = strings.weeklyAutoBackupToggle,
                         checked = settings.autoWeeklyBackupEnabled,
-                        onCheckedChange = onSetAutoWeeklyBackup,
+                        onCheckedChange = { enabled ->
+                            onSetAutoWeeklyBackup(enabled)
+                            autoBackupRefreshNonce++
+                        },
                         tag = "settings_auto_backup_switch"
                     )
 
                     Text(
                         text = strings.weeklyAutoBackupNote,
                         style = MaterialTheme.typography.labelSmall,
-                        color = theme.textMuted
+                        color = theme.textMuted,
+                        modifier = Modifier.testTag("weekly_auto_backup_note")
                     )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(theme.surfaceSoft)
+                            .border(1.dp, theme.panelBorder, RoundedCornerShape(14.dp))
+                            .padding(10.dp)
+                            .testTag("auto_backups_section"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = strings.autoBackupsListTitle,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = theme.textPrimary
+                        )
+                        if (autoBackups.isEmpty()) {
+                            Text(
+                                text = strings.autoBackupsEmpty,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = theme.textMuted,
+                                modifier = Modifier.testTag("auto_backups_empty")
+                            )
+                        } else {
+                            autoBackups.forEachIndexed { idx, entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(theme.cardBg)
+                                        .border(1.dp, theme.panelBorder, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("auto_backup_item_$idx"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = formatBackupDateTime(entry.timestampMillis, settings),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = theme.textPrimary
+                                        )
+                                        Text(
+                                            text = BackupManager.formatFileSize(
+                                                bytes = entry.sizeBytes,
+                                                language = lang,
+                                                digitStyle = settings.digitStyle
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = theme.textMuted
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(theme.accentSoft)
+                                            .border(1.dp, theme.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    val raw = withContext(Dispatchers.IO) {
+                                                        BackupManager.readAutoBackupText(entry.file)
+                                                    }
+                                                    if (raw == null) {
+                                                        val msg = strings.backupFileUnreadable
+                                                        backupStatusMsg = msg
+                                                        backupStatusIsError = true
+                                                        onShowFeedback(msg)
+                                                    } else {
+                                                        when (val parsed = onParseBackupJson(raw)) {
+                                                            is BackupParseResult.Valid -> {
+                                                                backupStatusMsg = null
+                                                                backupStatusIsError = false
+                                                                pendingRestorePayload = parsed.payload
+                                                            }
+                                                            is BackupParseResult.Invalid -> {
+                                                                val msg = strings.backupErrorReason(parsed.reason)
+                                                                backupStatusMsg = msg
+                                                                backupStatusIsError = true
+                                                                onShowFeedback(msg)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("auto_backup_restore_$idx"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.restoreShortBtn,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = theme.accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 7) About & Privacy Policy
@@ -1057,6 +1241,99 @@ fun SettingsScreen(
             }
         }
     }
+
+    backupSavedDialogMsg?.let { dialogMsg ->
+        Dialog(onDismissRequest = {
+            backupSavedDialogMsg = null
+            backupSavedShareUri = null
+        }) {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                ThemedCard(modifier = Modifier.testTag("backup_saved_dialog")) {
+                    Icon(
+                        imageVector = Icons.Outlined.Backup,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.backupSavedSuccess,
+                        fontFamily = displayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = theme.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = dialogMsg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = theme.textMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val shareUri = backupSavedShareUri
+                        if (shareUri != null) {
+                            RoyalPillButton(
+                                text = strings.backupShareFileBtn,
+                                selected = false,
+                                onClick = {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_SUBJECT, pendingExportFileName)
+                                        putExtra(Intent.EXTRA_STREAM, shareUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    val chooser = Intent.createChooser(sendIntent, strings.backupShareFileBtn).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    runCatching { context.startActivity(chooser) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "backup_saved_share_button"
+                            )
+                        }
+                        RoyalPillButton(
+                            text = strings.okBtn,
+                            selected = true,
+                            onClick = {
+                                backupSavedDialogMsg = null
+                                backupSavedShareUri = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "backup_saved_ok_button"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatBackupDateTime(millis: Long, settings: UserSettings): String {
+    if (millis <= 0L) return AppStrings.forLanguage(settings.language).lastManualBackupNever
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+    val jdn = CalendarMath.gregorianToJdn(
+        cal.get(java.util.Calendar.YEAR),
+        cal.get(java.util.Calendar.MONTH) + 1,
+        cal.get(java.util.Calendar.DAY_OF_MONTH)
+    )
+    val dateStr = CalendarSystem.formatCompactDate(settings.calendarType, jdn, settings.language)
+    val timeStr = CalendarMath.formatDigits(
+        String.format(
+            Locale.US,
+            "%02d:%02d",
+            cal.get(java.util.Calendar.HOUR_OF_DAY),
+            cal.get(java.util.Calendar.MINUTE)
+        ),
+        settings.digitStyle
+    )
+    return "$dateStr • $timeStr"
 }
 
 private data class BoundedReadResult(val text: String, val tooLarge: Boolean)

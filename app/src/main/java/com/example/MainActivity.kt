@@ -445,7 +445,7 @@ fun BanooApp(
                             MainTab.TOOLS -> {
                                 ToolsScreen(
                                     settings = settings,
-                                    selectedJdn = calState.selectedJdn,
+                                    todayJdn = calState.todayJdn,
                                     bottomBarPadding = 0.dp,
                                     onOpenConverter = { navController.navigate(BanooRoutes.CONVERTER) },
                                     onOpenQibla = { navController.navigate(BanooRoutes.QIBLA) },
@@ -461,7 +461,8 @@ fun BanooApp(
                                         )
                                         navController.navigate(BanooRoutes.CARD_MAKER)
                                     },
-                                    onShareTodayImage = shareTodayImage
+                                    onShareTodayImage = shareTodayImage,
+                                    onOpenWidgetPreview = { navController.navigate(BanooRoutes.WIDGET_PREVIEW) }
                                 )
                             }
 
@@ -593,7 +594,7 @@ fun BanooApp(
                         QiblaCompassScreen(
                             settings = settings,
                             hasSeenGuide = settings.hasSeenQiblaGuide,
-                            onMarkGuideSeen = { viewModel.markQiblaGuideSeen() },
+                            onSetGuideSeen = { seen -> viewModel.setQiblaGuideSeen(seen) },
                             onRequestGps = { viewModel.detectDeviceLocation() },
                             onBack = { navController.popBackStack() }
                         )

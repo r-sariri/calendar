@@ -8,7 +8,7 @@ import com.example.calendar.WeekStartDay
 import com.example.data.BackupParseResult
 
 @Immutable
-data class AppStrings(
+class AppStrings(
     val language: AppLanguage,
     // Onboarding
     val onboardingStep1Title: String,
@@ -275,6 +275,149 @@ data class AppStrings(
     val widgetPinRequestedMsg: String,
     val widgetPinUnsupportedMsg: String
 ) {
+    override fun equals(other: Any?): Boolean = other is AppStrings && other.language == language
+    override fun hashCode(): Int = language.hashCode()
+
+    val toolConverterSubtitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "شمسی، قمری، میلادی"
+            AppLanguage.ARABIC -> "شمسي، هجري، ميلادي"
+            AppLanguage.ENGLISH -> "Jalali, Hijri, Gregorian"
+        }
+
+    val toolQiblaSubtitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "جهت کعبه"
+            AppLanguage.ARABIC -> "اتجاه الكعبة"
+            AppLanguage.ENGLISH -> "Direction to Kaaba"
+        }
+
+    val toolOccasionsSubtitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "تعطیلات و روزهای خاص"
+            AppLanguage.ARABIC -> "العطلات والأيام الخاصة"
+            AppLanguage.ENGLISH -> "Holidays & special days"
+        }
+
+    val toolGreetingCardSubtitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "تولد و سالگرد"
+            AppLanguage.ARABIC -> "أعياد الميلاد والذكرى"
+            AppLanguage.ENGLISH -> "Birthdays & anniversaries"
+        }
+
+    val toolWidgetTitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "ویجت صفحه اصلی"
+            AppLanguage.ARABIC -> "ويدجت الشاشة"
+            AppLanguage.ENGLISH -> "Home Widget"
+        }
+
+    val toolWidgetSubtitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "پیش‌نمایش و چیدمان"
+            AppLanguage.ARABIC -> "معاينة وتخصيص"
+            AppLanguage.ENGLISH -> "Preview & customize"
+        }
+
+    val backupShareFileBtn: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "اشتراک‌گذاری فایل"
+            AppLanguage.ARABIC -> "مشاركة الملف"
+            AppLanguage.ENGLISH -> "Share File"
+        }
+
+    val okBtn: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "باشه"
+            AppLanguage.ARABIC -> "حسناً"
+            AppLanguage.ENGLISH -> "OK"
+        }
+
+    val restorePickHint: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "فایل پشتیبان را از پوشه Download/Mahnegar یا از تلگرام/ایتا انتخاب کنید."
+            AppLanguage.ARABIC -> "اختر ملف النسخ الاحتياطي من مجلد Download/Mahnegar أو من تيليغرام/إيتا."
+            AppLanguage.ENGLISH -> "Select the backup file from Download/Mahnegar or from Telegram/Eitaa."
+        }
+
+    val autoBackupsListTitle: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "پشتیبان‌های خودکار"
+            AppLanguage.ARABIC -> "النسخ الاحتياطية التلقائية"
+            AppLanguage.ENGLISH -> "Auto-Backups"
+        }
+
+    val autoBackupsEmpty: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "هنوز پشتیبان خودکاری ذخیره نشده است."
+            AppLanguage.ARABIC -> "لا توجد نسخ تلقائية محفوظة بعد."
+            AppLanguage.ENGLISH -> "No auto-backups saved yet."
+        }
+
+    val restoreShortBtn: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "بازیابی"
+            AppLanguage.ARABIC -> "استعادة"
+            AppLanguage.ENGLISH -> "Restore"
+        }
+
+    val lastManualBackupNever: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "هنوز ذخیره نشده"
+            AppLanguage.ARABIC -> "لم يُحفظ بعد"
+            AppLanguage.ENGLISH -> "Not saved yet"
+        }
+
+    fun backupSavedDialogPublicMsg(name: String): String = when (language) {
+        AppLanguage.PERSIAN ->
+            "پشتیبان ذخیره شد. مسیر: حافظه داخلی ‹ Download ‹ Mahnegar ‹ $name. برای پیدا کردن، اپ «فایل‌ها» یا «My Files» را باز کنید و به پوشه Download بروید."
+        AppLanguage.ARABIC ->
+            "تم حفظ النسخة الاحتياطية. المسار: وحدة التخزين الداخلية ‹ Download ‹ Mahnegar ‹ $name. للعثور عليه، افتح تطبيق «الملفات» أو «My Files» وانتقل إلى مجلد Download."
+        AppLanguage.ENGLISH ->
+            "Backup saved. Path: Internal Storage › Download › Mahnegar › $name. To find it, open the Files or My Files app and go to Download."
+    }
+
+    fun backupSavedDialogPickedMsg(loc: String): String = when (language) {
+        AppLanguage.PERSIAN -> "پشتیبان ذخیره شد. مسیر: $loc"
+        AppLanguage.ARABIC -> "تم حفظ النسخة الاحتياطية. المسار: $loc"
+        AppLanguage.ENGLISH -> "Backup saved. Saved location: $loc"
+    }
+
+    fun lastManualBackupLabel(value: String): String = when (language) {
+        AppLanguage.PERSIAN -> "آخرین پشتیبان دستی: $value"
+        AppLanguage.ARABIC -> "آخر نسخ احتياطي يدوي: $value"
+        AppLanguage.ENGLISH -> "Last manual backup: $value"
+    }
+
+    val qiblaHoldFlatWarning: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "گوشی را افقی (خوابیده روی کف دست) نگه دارید"
+            AppLanguage.ARABIC -> "أمسك الهاتف بشكل أفقي (مسطحًا على راحة اليد)"
+            AppLanguage.ENGLISH -> "Hold the phone flat (level on your palm)"
+        }
+
+    val qiblaPhoneFrontLabel: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "جلوی گوشی"
+            AppLanguage.ARABIC -> "مقدمة الهاتف"
+            AppLanguage.ENGLISH -> "Front of phone"
+        }
+
+    val qiblaDontShowAgain: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "دوباره نشان نده"
+            AppLanguage.ARABIC -> "عدم الإظهار مجددًا"
+            AppLanguage.ENGLISH -> "Don't show again"
+        }
+
+    val qiblaGotItBtn: String
+        get() = when (language) {
+            AppLanguage.PERSIAN -> "فهمیدم"
+            AppLanguage.ARABIC -> "فهمت"
+            AppLanguage.ENGLISH -> "Got it"
+        }
+
     fun calendarLabelShort(type: CalendarType): String = when (type) {
         CalendarType.JALALI -> when (language) {
             AppLanguage.PERSIAN -> "شمسی"
@@ -489,9 +632,9 @@ data class AppStrings(
             toolWidgetSettings = "تنظیمات ویجت صفحه اصلی",
             backupSectionTitle = "پشتیبان‌گیری و بازیابی",
             exportBackupBtn = "ذخیره پشتیبان",
-            restoreBackupBtn = "بازیابی",
+            restoreBackupBtn = "بازیابی از پشتیبان",
             weeklyAutoBackupToggle = "پشتیبان‌گیری خودکار هفتگی",
-            weeklyAutoBackupNote = "فایل‌های پشتیبان خودکار در فضای خصوصی برنامه ذخیره می‌شوند؛ برای ماندگاری همیشگی از «ذخیره پشتیبان» استفاده کنید.",
+            weeklyAutoBackupNote = "پشتیبان خودکار فقط داخل خود برنامه نگهداری می‌شود و با حذف برنامه پاک می‌شود. برای نگه‌داری همیشگی، «ذخیره پشتیبان» را بزنید.",
             backupSavedSuccess = "فایل پشتیبان ذخیره شد ✓",
             backupSaveFailed = "ذخیره فایل پشتیبان انجام نشد.",
             backupTooLarge = "حجم فایل انتخاب‌شده بیش از حد مجاز است.",
@@ -550,18 +693,18 @@ data class AppStrings(
             cardinalSouthShort = "جنوب",
             cardinalWestShort = "غرب",
             qiblaAlignedMsg = "رو به قبله هستید",
-            qiblaTurnRight = "کمی به راست بچرخید",
-            qiblaTurnLeft = "کمی به چپ بچرخید",
+            qiblaTurnRight = "به راست بچرخید",
+            qiblaTurnLeft = "به چپ بچرخید",
             qiblaTurnMoreRight = "به راست بچرخید",
             qiblaTurnMoreLeft = "به چپ بچرخید",
             qiblaGuideTitle = "راهنمای قبله‌نما",
-            qiblaGuideSteps = "۱. گوشی را صاف و افقی نگه دارید.\n۲. فلش طلایی جهت قبله را نشان می‌دهد.\n۳. اگر هشدار کالیبراسیون دیدید، گوشی را به شکل ∞ حرکت دهید.",
+            qiblaGuideSteps = "۱. گوشی را افقی روی کف دست بگیرید، صفحه رو به بالا، و سر گوشی (جایی که دوربین جلو است) رو به جلو.\n۲. فلش طلایی (کعبه) جهت قبله را نشان می‌دهد.\n۳. بدن خود را آهسته به سمت فلش بچرخانید تا فلش بالا و زیر مثلث دایره قرار بگیرد.\n۴. وقتی همه‌چیز سبز شد، دقیقاً رو به قبله هستید.\n۵. از آهن‌ربا و فلز دور بمانید. اگر هشدار کالیبراسیون دیدید، گوشی را چند بار به شکل عدد ۸ در هوا حرکت دهید.",
             qiblaHelpDesc = "راهنما",
             dismiss = "بستن",
             qiblaHeadingLabel = "جهت فعلی",
             qiblaBearingLabel = "زاویه قبله",
             qiblaDistanceLabel = "فاصله تا کعبه",
-            qiblaCalibrationTip = "برای دقت بیشتر گوشی را به شکل ∞ حرکت دهید و از آهنربا دور نگه دارید.",
+            qiblaCalibrationTip = "برای دقت بیشتر گوشی را چند بار به شکل عدد ۸ در هوا حرکت دهید و از آهن‌ربا دور نگه دارید.",
             qiblaNoSensorError = "حسگر قطب‌نما در این دستگاه در دسترس نیست؛ زاویه قبله بر اساس مختصات محاسبه شده است.",
             kmUnit = "کیلومتر",
 
@@ -745,10 +888,10 @@ data class AppStrings(
             toolQiblaCompass = "بوصلة القبلة",
             toolWidgetSettings = "إعدادات الويدجت",
             backupSectionTitle = "النسخ الاحتياطي والاستعادة",
-            exportBackupBtn = "تصدير نسخة",
-            restoreBackupBtn = "استعادة",
+            exportBackupBtn = "حفظ نسخة احتياطية",
+            restoreBackupBtn = "استعادة من نسخة",
             weeklyAutoBackupToggle = "نسخ احتياطي أسبوعي تلقائي",
-            weeklyAutoBackupNote = "تُحفظ النسخ التلقائية داخل مساحة التطبيق الخاصة؛ استخدم التصدير للاحتفاظ الدائم.",
+            weeklyAutoBackupNote = "يتم الاحتفاظ بالنسخ التلقائي داخل التطبيق فقط ويُحذف عند إزالة التطبيق. للحفظ الدائم، اضغط «حفظ نسخة احتياطية».",
             backupSavedSuccess = "تم حفظ النسخة الاحتياطية ✓",
             backupSaveFailed = "تعذر حفظ ملف النسخة الاحتياطية.",
             backupTooLarge = "حجم الملف يتجاوز الحد المسموح.",
@@ -807,18 +950,18 @@ data class AppStrings(
             cardinalSouthShort = "جنوب",
             cardinalWestShort = "غرب",
             qiblaAlignedMsg = "أنت متجه نحو القبلة",
-            qiblaTurnRight = "استدر قليلاً لليمين",
-            qiblaTurnLeft = "استدر قليلاً لليسار",
+            qiblaTurnRight = "استدر إلى اليمين",
+            qiblaTurnLeft = "استدر إلى اليسار",
             qiblaTurnMoreRight = "استدر إلى اليمين",
             qiblaTurnMoreLeft = "استدر إلى اليسار",
             qiblaGuideTitle = "دليل بوصلة القبلة",
-            qiblaGuideSteps = "١. أمسك الهاتف بشكل مسطح وأفقي.\n٢. يشير السهم الذهبي إلى اتجاه القبلة.\n٣. إذا ظهر تنبيه المعايرة، حرّك الهاتف على شكل ∞.",
+            qiblaGuideSteps = "١. أمسك الهاتف أفقيًا على راحة اليد، الشاشة للأعلى، وأعلى الهاتف (جهة الكاميرا الأمامية) متجهًا للأمام.\n٢. يشير السهم الذهبي (الكعبة) إلى اتجاه القبلة.\n٣. أدر جسمك ببطء نحو السهم حتى يقف السهم في الأعلى وتحت مثلث الدائرة تمامًا.\n٤. عندما يصبح كل شيء أخضر، فأنت متجه نحو القبلة تمامًا.\n٥. ابتعد عن المغناطيس والمعادن. إذا رأيت تنبيه المعايرة، حرّك الهاتف عدة مرات في الهواء على شكل الرقم ٨.",
             qiblaHelpDesc = "مساعدة",
             dismiss = "إغفاء",
             qiblaHeadingLabel = "الاتجاه الحالي",
             qiblaBearingLabel = "زاوية القبلة",
             qiblaDistanceLabel = "المسافة إلى الكعبة",
-            qiblaCalibrationTip = "لتحسين الدقة حرّك الهاتف على شكل ∞ وأبعده عن المعادن.",
+            qiblaCalibrationTip = "لتحسين الدقة حرّك الهاتف على شكل الرقم ٨ في الهواء وأبعده عن المعادن.",
             qiblaNoSensorError = "مستشعر البوصلة غير متوفر؛ تم حساب زاوية القبلة حسب الإحداثيات.",
             kmUnit = "كم",
 
@@ -1003,9 +1146,9 @@ data class AppStrings(
             toolWidgetSettings = "Home Widget Settings",
             backupSectionTitle = "Backup & Restore",
             exportBackupBtn = "Export Backup",
-            restoreBackupBtn = "Restore",
+            restoreBackupBtn = "Restore Backup",
             weeklyAutoBackupToggle = "Weekly Auto-Backup",
-            weeklyAutoBackupNote = "Auto-backups are saved in private app storage and removed on uninstall. Use Export Backup for permanent storage.",
+            weeklyAutoBackupNote = "Auto-backups are saved inside private app storage and removed on uninstall. Tap Export Backup for permanent keeping.",
             backupSavedSuccess = "Backup saved cleanly ✓",
             backupSaveFailed = "Could not save backup file.",
             backupTooLarge = "Selected file exceeds the maximum allowed size.",
@@ -1064,18 +1207,18 @@ data class AppStrings(
             cardinalSouthShort = "S",
             cardinalWestShort = "W",
             qiblaAlignedMsg = "Facing Qibla",
-            qiblaTurnRight = "Turn slightly right",
-            qiblaTurnLeft = "Turn slightly left",
+            qiblaTurnRight = "Turn right",
+            qiblaTurnLeft = "Turn left",
             qiblaTurnMoreRight = "Turn right",
             qiblaTurnMoreLeft = "Turn left",
             qiblaGuideTitle = "Qibla Guide",
-            qiblaGuideSteps = "1. Hold your phone flat and level.\n2. The gold arrow points directly to Qibla.\n3. If asked to calibrate, move your phone in a figure-8.",
+            qiblaGuideSteps = "1. Hold the phone flat on your palm, screen facing up, with the top edge (where the front camera is) pointing forward.\n2. The gold arrow (Kaaba) points toward the Qibla.\n3. Slowly turn your body toward the arrow until it lines up at the top right under the dial triangle.\n4. When everything turns green, you are facing the Qibla accurately.\n5. Stay away from magnets and metal. If you see a calibration warning, wave the phone several times in a figure-8 motion.",
             qiblaHelpDesc = "Help",
             dismiss = "Dismiss",
             qiblaHeadingLabel = "Heading",
             qiblaBearingLabel = "Qibla Bearing",
             qiblaDistanceLabel = "Distance to Kaaba",
-            qiblaCalibrationTip = "Move your phone in a figure-8 to calibrate and keep away from metal.",
+            qiblaCalibrationTip = "Wave your phone in a figure-8 motion to calibrate and keep away from magnets and metal.",
             qiblaNoSensorError = "Compass sensor is unavailable; showing calculated Qibla bearing.",
             kmUnit = "km",
 

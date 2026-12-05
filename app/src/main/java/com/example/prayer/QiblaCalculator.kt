@@ -115,4 +115,20 @@ object QiblaCalculator {
             }
         }
     }
+
+    /**
+     * Converts the z-world component (R[8]) of a 3x3 device-to-world rotation matrix into
+     * degrees of tilt away from horizontal face-up (0° = flat screen up, 90° = upright).
+     */
+    fun tiltDegreesFromRotationMatrixZ(rz: Double): Double {
+        if (!rz.isFinite()) return 0.0
+        return Math.toDegrees(kotlin.math.acos(rz.coerceIn(-1.0, 1.0)))
+    }
+
+    /**
+     * Returns true when the device is held within [maxTiltDeg] (default 35°) of horizontal.
+     */
+    fun isPhoneFlat(tiltDeg: Double, maxTiltDeg: Double = 35.0): Boolean {
+        return tiltDeg.isFinite() && tiltDeg <= maxTiltDeg
+    }
 }

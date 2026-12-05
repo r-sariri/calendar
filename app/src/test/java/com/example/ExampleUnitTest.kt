@@ -726,4 +726,28 @@ class ExampleUnitTest {
         assertEquals("mahnegar", BackupManager.APP_IDENTIFIER)
         assertEquals(1, BackupManager.BACKUP_VERSION)
     }
+
+    @Test
+    fun qiblaFlatTiltAndWordingAreAccurate() {
+        assertEquals(0.0, QiblaCalculator.tiltDegreesFromRotationMatrixZ(1.0), 0.01)
+        assertTrue(QiblaCalculator.isPhoneFlat(0.0))
+        assertTrue(QiblaCalculator.isPhoneFlat(35.0))
+        assertFalse(QiblaCalculator.isPhoneFlat(35.1))
+        val tilt60 = QiblaCalculator.tiltDegreesFromRotationMatrixZ(0.5)
+        assertEquals(60.0, tilt60, 0.05)
+        assertFalse(QiblaCalculator.isPhoneFlat(tilt60))
+
+        listOf(AppLanguage.PERSIAN, AppLanguage.ARABIC, AppLanguage.ENGLISH).forEach { lang ->
+            val s = AppStrings.forLanguage(lang)
+            assertEquals(5, s.qiblaGuideSteps.lines().size)
+            assertFalse("Infinity symbol must not appear in Qibla guide", s.qiblaGuideSteps.contains('∞'))
+            assertFalse("Infinity symbol must not appear in calibration tip", s.qiblaCalibrationTip.contains('∞'))
+            assertTrue(s.qiblaPhoneFrontLabel.isNotBlank())
+            assertTrue(s.qiblaHoldFlatWarning.isNotBlank())
+        }
+        assertTrue(AppStrings.PERSIAN.qiblaGuideSteps.contains("۸"))
+        assertTrue(AppStrings.ARABIC.qiblaGuideSteps.contains("٨"))
+        assertTrue(AppStrings.ENGLISH.qiblaGuideSteps.contains("8"))
+        assertEquals("جلوی گوشی", AppStrings.PERSIAN.qiblaPhoneFrontLabel)
+    }
 }
